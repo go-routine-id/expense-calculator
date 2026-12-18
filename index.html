@@ -412,8 +412,8 @@ footer{font-size:12.5px;color:var(--muted);max-width:70ch}
   /* kartu pengeluaran */
   .rows{gap:14px}
   .row{position:relative;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 16px 12px;
-    grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) 44px;
-    grid-template-areas:"name name del" "amt freq freq" "cat cat cat" "hint hint hint";
+    grid-template-columns:36px minmax(0,1.25fr) minmax(0,1fr) 44px;
+    grid-template-areas:"tgl name name del" "amt amt freq freq" "cat cat cat cat" "hint hint hint hint";
     column-gap:14px;row-gap:12px;box-shadow:0 2px 4px rgba(var(--shadow),.06);transition:border-color .2s ease, box-shadow .2s ease}
   .row::before{content:"";position:absolute;left:0;top:18px;bottom:18px;width:3px;border-radius:0 3px 3px 0;background:var(--accent);opacity:.9}
   .row[data-type="want"]::before{background:var(--want)}
@@ -486,7 +486,7 @@ footer{font-size:12.5px;color:var(--muted);max-width:70ch}
 }
 /* Layar sangat sempit (≤360px): nominal dapat satu baris penuh agar angka panjang muat */
 @media (max-width:360px){
-  .row{grid-template-areas:"name name del" "amt amt amt" "freq freq freq" "cat cat cat" "hint hint hint"}
+  .row{grid-template-areas:"tgl name name del" "amt amt amt amt" "freq freq freq freq" "cat cat cat cat" "hint hint hint hint"}
 }
 /* ===== Tab & halaman forecast ===== */
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
@@ -496,7 +496,7 @@ footer{font-size:12.5px;color:var(--muted);max-width:70ch}
 html.lock .tabs,html.lock .fc{display:none}
 html[data-view="fc"] .mbar{display:none}
 .fc{display:grid;grid-template-columns:360px minmax(0,1fr);gap:24px;align-items:start}
-@media (max-width:920px){.fc{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1100px){.fc{grid-template-columns:minmax(0,1fr)}}
 .fc-list{display:flex;flex-direction:column;gap:12px}
 .fc-due{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px;align-items:center;font-size:14px}
 .fc-due label{font-size:14px;color:var(--ink);overflow-wrap:anywhere}
@@ -718,6 +718,13 @@ document.addEventListener('DOMContentLoaded', function(){
         <h2>Rincian per bulan</h2>
         <div class="fc-scroll" id="fcTable" tabindex="0" role="region" aria-label="Tabel rincian per bulan"></div>
         <p class="sub" id="fcFoot"></p>
+      </section>
+      <section class="section" id="fcShare">
+        <div>
+          <h2>Bagikan forecast ini</h2>
+          <p class="sub">Penerima mendapat seluruh data, termasuk isi tab Kalkulator, dan langsung melihat halaman forecast.</p>
+        </div>
+        <div class="actions"><button class="btn" id="fcShareBtn" type="button">Bagikan via tautan</button></div>
       </section>
     </div>
   </main>
@@ -1777,7 +1784,7 @@ document.addEventListener('DOMContentLoaded', function(){
   // Bentuk ringkas: kunci pendek + frekuensi/kategori sebagai indeks, supaya hasil
   // padatnya sekecil mungkin sebelum dikompresi. "n" (judul) hanya ikut kalau diisi,
   // jadi tautan tanpa judul tetap sependek sebelumnya.
-  function sharePayload(title){
+  function sharePayload(title, fromFc){
     var t = cleanTitle(title || ''), o = {
       i: S.income || 0, d: S.days, w: S.workdays, b: S.buffer,
       t: S.items.map(function(it){
@@ -1793,6 +1800,7 @@ document.addEventListener('DOMContentLoaded', function(){
       })
     };
     if (t) o.n = t;
+    if (fromFc) o.v = 1; // buka di tab forecast
     if (hasFc(S.fc)) o.f = [S.fc.start, S.fc.balance, S.fc.infl, S.fc.events.map(function(x){ return [x.name, x.amount, x.kind === 'in' ? 1 : 0, x.month]; })];
     return o;
   }
@@ -1818,8 +1826,8 @@ document.addEventListener('DOMContentLoaded', function(){
     };
   }
 
-  function packShare(code, title){
-    var plain = new TextEncoder().encode(JSON.stringify(sharePayload(title)));
+  function packShare(code, title, fromFc){
+    var plain = new TextEncoder().encode(JSON.stringify(sharePayload(title, fromFc)));
     return zipBytes(plain).then(function(zipped){
       var flags = 0, body = plain;
       if (zipped && zipped.length < plain.length){ flags = 1; body = zipped; }
@@ -1867,15 +1875,15 @@ document.addEventListener('DOMContentLoaded', function(){
         // Chrome punya message kosong, jadi errornya diganti di sini.
         throw new Error('Kode salah, atau tautan ini sudah diubah.');
       }).then(function(bytes){
-        var next, title = '';
+        var next, title = '', fc = false;
         try {
           var data = JSON.parse(new TextDecoder().decode(bytes));
           var obj = expandShare(data);
           if (!obj) throw new Error('bentuk tidak dikenali');
-          title = cleanTitle(data && data.n);
+          title = cleanTitle(data && data.n); fc = data.v === 1;
           next = parseImport(JSON.stringify(obj));
         } catch(e){ throw new Error('Tautan tidak berisi data pengeluaran yang bisa dibaca.'); }
-        return { state: next, title: title };
+        return { state: next, title: title, fc: fc };
       });
     });
   }
@@ -1964,7 +1972,11 @@ document.addEventListener('DOMContentLoaded', function(){
     else manual();
   }
 
-  $('shareBtn').addEventListener('click', function(){
+  // Kotak berbagi cuma satu dan dipindah ke tab tempat tombolnya ditekan. Tautan yang dibuat
+  // dari tab forecast menandai tab itu supaya penerima langsung melihat halaman yang sama.
+  var shareTrigger = $('shareBtn'), shareHome = shareBox.parentNode;
+  function openShare(trigger, host){
+    shareTrigger = trigger; host.appendChild(shareBox);
     shareBox.hidden = false; shareOut.hidden = true;
     shareSay(localWarning() ? 'err' : '', localWarning());
     if (!hasCrypto()){
@@ -1973,12 +1985,14 @@ document.addEventListener('DOMContentLoaded', function(){
     }
     shareCodeEl.focus();
     try { shareBox.scrollIntoView({block:'nearest'}); } catch(e){}
-  });
+  }
+  $('shareBtn').addEventListener('click', function(){ openShare(this, shareHome); });
+  $('fcShareBtn').addEventListener('click', function(){ openShare(this, $('fcShare')); });
   $('shareCancel').addEventListener('click', function(){
     shareBox.hidden = true; shareOut.hidden = true; shareSay('', '');
     shareCodeEl.value = ''; shareCode2El.value = ''; shareTitleEl.value = '';
     shareHintEl.textContent = SH_HINT; shareHintEl.style.color = '';
-    $('shareBtn').focus();
+    shareTrigger.focus();
   });
   $('shareGen').addEventListener('click', function(){
     if (!hasCrypto()){ shareSay('err', 'Peramban ini tidak bisa membuat kode acak yang aman.'); return; }
@@ -1995,12 +2009,12 @@ document.addEventListener('DOMContentLoaded', function(){
     var prob = codeProblem(c1);
     if (prob){ shareSay('err', prob); shareCodeEl.focus(); return; }
     if (normCode(c1) !== normCode(c2)){ shareSay('err', 'Kode dan ulangannya belum sama.'); shareCode2El.focus(); return; }
-    if (!filledCount()){ shareSay('err', 'Belum ada pengeluaran untuk dibagikan. Isi minimal satu baris dulu.'); return; }
+    if (!filledCount()){ shareSay('err', 'Belum ada pengeluaran untuk dibagikan. Isi minimal satu baris di tab Kalkulator dulu.'); return; }
     btn.disabled = true;
     var label = btn.textContent;
     btn.textContent = 'Menyiapkan…';
     shareSay('', 'Memadatkan dan mengenkripsi…');
-    packShare(c1, shareTitleEl.value).then(function(token){
+    packShare(c1, shareTitleEl.value, shareTrigger === $('fcShareBtn')).then(function(token){
       var url = shareBaseUrl() + '#s=' + token;
       shareUrlEl.value = url; shareOut.hidden = false;
       var warn = localWarning();
@@ -2031,7 +2045,7 @@ document.addEventListener('DOMContentLoaded', function(){
     openMoreEl.hidden = openStep2.hidden || room <= 1 || openPrev.scrollTop >= room - 2;
   }
   openPrev.addEventListener('scroll', prevMoreUpdate);
-  var openToken = null, openNext = null, openTitle = '', openUndoState = null;
+  var openToken = null, openNext = null, openTitle = '', openFc = false, openUndoState = null;
 
   function openSay(kind, text){
     openMsg.className = 'io-status ' + (kind || '');
@@ -2043,7 +2057,7 @@ document.addEventListener('DOMContentLoaded', function(){
     return m ? m[1] : null;
   }
   function clearShareToken(){
-    try { history.replaceState(null, '', location.pathname + location.search); }
+    try { history.replaceState(null, '', location.pathname + location.search + ($('fcView').hidden ? '' : FC_HASH)); }
     catch(e){ location.hash = ''; }
   }
   // Mode lock: kalkulator disembunyikan selama tautan terkunci belum selesai diproses
@@ -2100,7 +2114,7 @@ document.addEventListener('DOMContentLoaded', function(){
     openSay('', 'Membuka…');
     unpackShare(openToken, code).then(function(res){
       if (openToken !== tok) return; // tautannya sudah diganti atau ditutup selagi dibuka
-      openNext = res.state; openTitle = res.title;
+      openNext = res.state; openTitle = res.title; openFc = res.fc;
       openStep1.hidden = true; openStep2.hidden = false;
       renderPreview(res.state, res.title);
       openSay('ok', res.title ? 'Tautan “' + res.title + '” terbuka. Periksa isinya dulu sebelum disimpan.'
@@ -2131,6 +2145,7 @@ document.addEventListener('DOMContentLoaded', function(){
     clearShareToken();
     // Data sudah jadi milik penerima — kalkulatornya ditampilkan lagi.
     setLockMode(false);
+    goView(openFc);
   });
   openMsg.addEventListener('click', function(e){
     if (e.target.id === 'openUndo' && openUndoState){
