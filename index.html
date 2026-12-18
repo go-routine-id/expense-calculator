@@ -542,8 +542,9 @@ html[data-view="fc"] .mbar{display:none}
 .fc tbody th{font-weight:600}
 .fc tbody th small{display:block;font-weight:400;color:var(--muted);font-size:12px;white-space:normal;max-width:170px;overflow-wrap:anywhere}
 .fc tfoot th,.fc tfoot td{font-weight:700;border-bottom:0}
-/* HP: kolom Selisih disembunyikan supaya Saldo akhir langsung kelihatan tanpa menggeser tabel */
-@media (max-width:620px){.fc table{font-size:12px}.fc th,.fc td{padding:8px 4px}.fc thead th{font-size:11px}.fc tr > :nth-child(4){display:none}}
+/* HP: Masuk & Keluar disembunyikan (tetap ada di grafik saat disentuh) supaya Saldo akhir
+   langsung kelihatan tanpa menggeser tabel */
+@media (max-width:620px){.fc th,.fc td{padding:8px 4px}.fc tr > :nth-child(2),.fc tr > :nth-child(3){display:none}}
 @media print{ .mbar{display:none !important} }
 @media (prefers-reduced-motion: reduce){.stack i,.cat .bar i{transition:none}}
 </style>
