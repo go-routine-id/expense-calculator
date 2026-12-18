@@ -89,13 +89,11 @@ h2{font-size:15px;font-weight:700;margin:0;letter-spacing:-.01em}
 /* fields */
 label{font-size:12.5px;font-weight:600;color:var(--muted)}
 .field{display:flex;flex-direction:column;gap:6px;min-width:0}
-input,select,button{font:inherit;color:inherit}
-input[type="text"],select{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-ctl);padding:9px 14px;min-height:44px;font-size:16px;
+input,button{font:inherit;color:inherit}
+input[type="text"]{width:100%;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-ctl);padding:9px 14px;min-height:44px;font-size:16px;
   transition:border-color .25s cubic-bezier(.645,.045,.355,1),box-shadow .25s cubic-bezier(.645,.045,.355,1)}
 /* Fokus ala DO: garis jadi biru + cincin lembut, bukan outline tebal */
-input[type="text"]:focus,select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
-select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
-  background-position:calc(100% - 15px) 50%,calc(100% - 10px) 50%;background-size:5px 5px;background-repeat:no-repeat;padding-right:28px}
+input[type="text"]:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .money{position:relative}
 .money span{position:absolute;left:14px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--muted);pointer-events:none;font-family:var(--f-num)}
@@ -290,7 +288,7 @@ footer{font-size:12.5px;color:var(--muted);max-width:70ch}
 @media (max-width:620px){
   body{padding-top:20px}
   .wrap{gap:18px}
-  input[type="text"],select{font-size:16px;min-height:44px}
+  input[type="text"]{font-size:16px;min-height:44px}
   .section{padding:16px}
   .hero{padding:18px 16px 14px}
   .rows{gap:12px}
@@ -398,12 +396,10 @@ footer{font-size:12.5px;color:var(--muted);max-width:70ch}
   .m-lab,.income label,.settings label{display:block;font-size:10.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 
   /* kotak isian jadi garis tipis yang menyala saat aktif */
-  main.panel input[type="text"], .row select{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;
+  main.panel input[type="text"]{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;
     padding:8px 0;min-height:44px;transition:border-color .2s ease, box-shadow .2s ease}
-  main.panel input[type="text"]:focus, .row select:focus{outline:none;border-bottom-color:var(--accent);box-shadow:0 1px 0 0 var(--accent)}
-  main.panel input[type="text"]:focus-visible, .row select:focus-visible{outline:none}
-  .row select{padding-right:24px;background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
-    background-size:5px 5px;background-repeat:no-repeat;background-position:calc(100% - 10px) 50%,calc(100% - 5px) 50%}
+  main.panel input[type="text"]:focus{outline:none;border-bottom-color:var(--accent);box-shadow:0 1px 0 0 var(--accent)}
+  main.panel input[type="text"]:focus-visible{outline:none}
 
   /* pemasukan: angka besar seperti saldo */
   .income .field{gap:2px}
@@ -429,16 +425,9 @@ footer{font-size:12.5px;color:var(--muted);max-width:70ch}
   .fld{display:flex;flex-direction:column;gap:2px;min-width:0}
   .row .money span{left:0;font-size:12.5px;font-weight:600;top:60%}
   main.panel .row .money input[type="text"]{padding-left:24px;text-align:left;font-size:20px;font-weight:600;letter-spacing:-.01em}
-  .row .r-freq{font-weight:600}
 
   /* kategori: pil berwarna */
   .fld-cat{flex-direction:row}
-  .row .r-cat{width:auto;max-width:100%;border:0;border-radius:999px;min-height:38px;padding:6px 34px 6px 14px;font-weight:600;
-    background-color:var(--accent-soft);color:var(--accent);
-    background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
-    background-position:calc(100% - 18px) 52%,calc(100% - 13px) 52%;background-size:5px 5px;background-repeat:no-repeat}
-  .row[data-type="want"] .r-cat{background-color:var(--want-soft);color:var(--want)}
-  .row .r-cat:focus{box-shadow:0 0 0 2px var(--accent);border-bottom:0}
 
   /* hasil hitung di kaki kartu */
   .row .hint{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;
@@ -508,7 +497,6 @@ html.lock .tabs,html.lock .fc{display:none}
 html[data-view="fc"] .mbar{display:none}
 .fc{display:grid;grid-template-columns:360px minmax(0,1fr);gap:24px;align-items:start}
 @media (max-width:920px){.fc{grid-template-columns:minmax(0,1fr)}}
-.fc select{text-overflow:ellipsis}
 .fc-list{display:flex;flex-direction:column;gap:12px}
 .fc-due{display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:10px;align-items:center;font-size:14px}
 .fc-due label{font-size:14px;color:var(--ink);overflow-wrap:anywhere}
@@ -695,7 +683,7 @@ document.addEventListener('DOMContentLoaded', function(){
           <h2>Pengaturan forecast</h2>
           <p class="sub">Pemasukan dan pengeluaran diambil dari tab Kalkulator.</p>
         </div>
-        <div class="field"><label for="fcStart">Mulai bulan</label><select id="fcStart"></select></div>
+        <div class="field"><label for="cs-start-fc">Mulai bulan</label><div id="fcStart"></div></div>
         <div class="field"><label for="fcBal">Saldo awal (opsional)</label>
           <div class="money"><span>Rp</span><input type="text" id="fcBal" inputmode="numeric" autocomplete="off" placeholder="0"></div></div>
         <div class="field"><label for="fcInfl">Kenaikan harga per tahun (%)</label><input type="text" id="fcInfl" class="num" inputmode="decimal" autocomplete="off" placeholder="0" style="text-align:right"></div>
@@ -972,18 +960,16 @@ document.addEventListener('DOMContentLoaded', function(){
   var $ = function(id){ return document.getElementById(id); };
   var rowsEl = $('rows');
 
-  function opts(list, sel){ return list.map(function(o){ return '<option value="'+o.id+'"'+(o.id===sel?' selected':'')+'>'+o.label+'</option>'; }).join(''); }
-  function cselect(kind, id, list, sel){
-    var cur=null, items='', i;
-    for (i=0;i<list.length;i++){
-      if (list[i].id===sel) cur=list[i];
-      var on=(list[i].id===sel);
-      items += '<div class="cs-opt" role="option" id="'+kind+'-'+id+'-'+list[i].id+'" data-val="'+list[i].id+'" aria-selected="'+on+'">'+esc(list[i].label)+'</div>';
-    }
-    if (!cur) cur=list[0];
-    return '<div class="cselect" data-kind="'+kind+'" data-id="'+id+'" data-val="'+sel+'">' +
-      '<button type="button" class="cs-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="'+(kind==="freq"?"Frekuensi":"Kategori")+'"><span class="cs-val">'+esc(cur.label)+'</span><svg class="cs-chev" viewBox="0 0 11 7" aria-hidden="true"><path d="M1 1.5l4.5 4 4.5-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
-      '<div class="cs-list" role="listbox" hidden>'+items+'</div>' +
+  // Satu-satunya dropdown di aplikasi ini (bukan <select> bawaan). list: [{id, label}], id berupa teks.
+  // Pilihan baru dikabarkan lewat event "cschange" yang naik ke wadahnya (detail = id terpilih).
+  function cselect(kind, id, list, sel, name){
+    var cur = list.filter(function(o){ return o.id === sel; })[0] || list[0];
+    var items = list.map(function(o){
+      return '<div class="cs-opt" role="option" id="'+kind+'-'+id+'-'+o.id+'" data-val="'+o.id+'" aria-selected="'+(o === cur)+'">'+esc(o.label)+'</div>';
+    }).join('');
+    return '<div class="cselect" data-kind="'+kind+'" data-id="'+id+'" data-val="'+cur.id+'" data-name="'+esc(name)+'">' +
+      '<button type="button" class="cs-btn" id="cs-'+kind+'-'+id+'" aria-haspopup="listbox" aria-expanded="false" aria-label="'+esc(name+': '+cur.label)+'"><span class="cs-val">'+esc(cur.label)+'</span><svg class="cs-chev" viewBox="0 0 11 7" aria-hidden="true"><path d="M1 1.5l4.5 4 4.5-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
+      '<div class="cs-list" role="listbox" aria-label="'+esc(name)+'" hidden>'+items+'</div>' +
     '</div>';
   }
   function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
@@ -999,8 +985,8 @@ document.addEventListener('DOMContentLoaded', function(){
         sw +
         '<input type="text" class="r-name" id="name-'+it.id+'" placeholder="Nama pengeluaran" aria-label="Nama pengeluaran" value="'+esc(it.name)+'">' +
         '<div class="fld fld-amt"><span class="m-lab" aria-hidden="true">Nominal</span><div class="money"><span>Rp</span><input type="text" id="amt-'+it.id+'" inputmode="numeric" autocomplete="off" aria-label="Nominal" placeholder="0" value="'+(it.amount?fmt.format(it.amount):'')+'"></div></div>' +
-        '<div class="fld fld-freq"><span class="m-lab" aria-hidden="true">Frekuensi</span>'+cselect('freq', it.id, FREQ, it.freq)+'</div>' +
-        '<div class="fld fld-cat">'+cselect('cat', it.id, CATS, it.cat)+'</div>' +
+        '<div class="fld fld-freq"><span class="m-lab" aria-hidden="true">Frekuensi</span>'+cselect('freq', it.id, FREQ, it.freq, 'Frekuensi')+'</div>' +
+        '<div class="fld fld-cat">'+cselect('cat', it.id, CATS, it.cat, 'Kategori')+'</div>' +
         '<button type="button" class="del" aria-label="Hapus '+esc(it.name||'baris ini')+'">×</button>' +
         '<div class="hint" id="hint-'+it.id+'"></div>' +
       '</div>';
@@ -1160,22 +1146,25 @@ document.addEventListener('DOMContentLoaded', function(){
     setActive(l, sel); placeCS(cs); if (sel) sel.scrollIntoView({block:'nearest'});
   }
   function chooseCS(cs, val){
-    var it=find(cs.dataset.id); if (!it) return;
-    var kind=cs.dataset.kind, src=(kind==='freq')?FREQ:CATS, o=null, i;
-    for (i=0;i<src.length;i++) if (src[i].id===val) o=src[i];
-    if (!o) return;
-    cs.dataset.val=val; cs.querySelector('.cs-val').textContent=o.label;
-    var opt=cs.querySelectorAll('.cs-opt'); for (i=0;i<opt.length;i++) opt[i].setAttribute('aria-selected', String(opt[i].dataset.val===val));
-    if (kind==='freq') it.freq=val; else { it.cat=val; cs.closest('.row').dataset.type=catOf(val).type; }
-    updateHint(it); touched();
+    var opt=cs.querySelectorAll('.cs-opt'), label='', i, on;
+    for (i=0;i<opt.length;i++){ on=opt[i].dataset.val===val; if (on) label=opt[i].textContent; opt[i].setAttribute('aria-selected', String(on)); }
+    cs.dataset.val=val; cs.querySelector('.cs-val').textContent=label;
+    cs.querySelector('.cs-btn').setAttribute('aria-label', cs.dataset.name+': '+label);
+    cs.dispatchEvent(new CustomEvent('cschange', {bubbles:true, detail:val}));
   }
-  rowsEl.addEventListener('click', function(e){
+  rowsEl.addEventListener('cschange', function(e){
+    var cs=e.target, it=find(cs.dataset.id); if (!it) return;
+    if (cs.dataset.kind==='freq') it.freq=e.detail; else { it.cat=e.detail; cs.closest('.row').dataset.type=catOf(e.detail).type; }
+    updateHint(it); touched();
+  });
+  // Dipasang di document supaya berlaku untuk semua dropdown, di halaman mana pun.
+  document.addEventListener('click', function(e){
     var opt=e.target.closest('.cs-opt');
     if (opt){ var csO=opt.closest('.cselect'); chooseCS(csO, opt.dataset.val); closeCS(); csO.querySelector('.cs-btn').focus(); return; }
     var btn=e.target.closest('.cs-btn');
     if (btn){ var csB=btn.closest('.cselect'); if (openCS===csB) closeCS(); else openCSEl(csB); }
   });
-  rowsEl.addEventListener('keydown', function(e){
+  document.addEventListener('keydown', function(e){
     var cs=e.target.closest('.cselect'); if (!cs) return;
     var l=cs.querySelector('.cs-list'), isOpen=(openCS===cs), i, a, arr, cur;
     if (e.key==='Enter'||e.key===' '){
@@ -2236,24 +2225,23 @@ document.addEventListener('DOMContentLoaded', function(){
   }
 
   function money(n){ return '<span class="priv' + (Math.round(n) < 0 ? ' neg' : '') + '">' + rp(n) + '</span>'; }
-  function selOpts(list, sel){ return list.map(function(o){ return '<option value="' + o[0] + '"' + (String(o[0]) === String(sel) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join(''); }
 
   // Isian: hanya digambar ulang saat halaman dibuka, data diganti, atau barisnya berubah,
   // supaya fokus tidak hilang selagi mengetik.
   function renderFcLists(){
-    var months = fcWindow().map(function(w){ return [w.m, w.label]; });
+    var months = fcWindow().map(function(w){ return {id: String(w.m), label: w.label}; });
     var yearly = S.items.filter(function(it){ return isOn(it) && it.freq === 'tahun' && it.amount; });
     $('fcDue').innerHTML = yearly.length ? yearly.map(function(it){
-      return '<div class="fc-due"><label for="due-' + it.id + '">' + esc(it.name || '(tanpa nama)') + '</label><select id="due-' + it.id + '" data-id="' + it.id + '">' +
-        selOpts([['', 'Dibagi rata']].concat(months), monthNo(it.due) || '') + '</select></div>';
+      return '<div class="fc-due"><label for="cs-due-' + it.id + '">' + esc(it.name || '(tanpa nama)') + '</label>' +
+        cselect('due', it.id, [{id: '', label: 'Dibagi rata'}].concat(months), String(monthNo(it.due) || ''), 'Bulan bayar ' + (it.name || '')) + '</div>';
     }).join('') : '<p class="empty">Belum ada pengeluaran dengan frekuensi “per tahun” di kalkulator.</p>';
     $('fcEvents').innerHTML = S.fc.events.map(function(ev){
       return '<div class="ev" data-id="' + ev.id + '">' +
         '<input type="text" class="ev-name" data-k="name" maxlength="120" placeholder="Nama kejadian" aria-label="Nama kejadian" value="' + esc(ev.name) + '">' +
         '<button type="button" class="del" aria-label="Hapus ' + esc(ev.name || 'kejadian ini') + '">×</button>' +
         '<div class="money"><span>Rp</span><input type="text" data-k="amount" inputmode="numeric" autocomplete="off" aria-label="Nominal" placeholder="0" value="' + (ev.amount ? fmt.format(ev.amount) : '') + '"></div>' +
-        '<select data-k="kind" aria-label="Jenis">' + selOpts([['out', 'Keluar'], ['in', 'Masuk']], ev.kind) + '</select>' +
-        '<select class="ev-m" data-k="month" aria-label="Bulan">' + selOpts(months, ev.month) + '</select></div>';
+        cselect('kind', ev.id, [{id: 'out', label: 'Keluar'}, {id: 'in', label: 'Masuk'}], ev.kind, 'Jenis') +
+        '<div class="ev-m">' + cselect('month', ev.id, months, String(ev.month), 'Bulan') + '</div></div>';
     }).join('');
     $('fcAdd').disabled = S.fc.events.length >= FC_MAX_EVENTS;
   }
@@ -2261,10 +2249,10 @@ document.addEventListener('DOMContentLoaded', function(){
     var d = new Date(), list = [], k, m;
     for (k = 0; k < FC_MONTHS; k++){
       m = new Date(d.getFullYear(), d.getMonth() + k, 1);
-      list.push([k ? m.getFullYear() + '-' + ('0' + (m.getMonth() + 1)).slice(-2) : '', (k ? '' : 'Bulan ini · ') + ymLabel(m.getFullYear(), m.getMonth() + 1)]);
+      list.push({id: k ? m.getFullYear() + '-' + ('0' + (m.getMonth() + 1)).slice(-2) : '', label: (k ? '' : 'Bulan ini · ') + ymLabel(m.getFullYear(), m.getMonth() + 1)});
     }
-    if (S.fc.start && !list.some(function(x){ return x[0] === S.fc.start; })) list.unshift([S.fc.start, ymLabel(S.fc.start.slice(0, 4), Number(S.fc.start.slice(5)))]);
-    $('fcStart').innerHTML = selOpts(list, S.fc.start);
+    if (S.fc.start && !list.some(function(x){ return x.id === S.fc.start; })) list.unshift({id: S.fc.start, label: ymLabel(S.fc.start.slice(0, 4), Number(S.fc.start.slice(5)))});
+    $('fcStart').innerHTML = cselect('start', 'fc', list, S.fc.start, 'Mulai bulan');
     $('fcBal').value = S.fc.balance ? fmt.format(S.fc.balance) : '';
     $('fcInfl').value = S.fc.infl ? S.fc.infl.toLocaleString('id-ID') : '';
     renderFcLists();
@@ -2356,20 +2344,24 @@ document.addEventListener('DOMContentLoaded', function(){
     window.addEventListener('resize', renderForecast);
   })();
 
-  $('fcStart').addEventListener('change', function(){ S.fc.start = this.value; renderFcLists(); touched(); });
+  $('fcStart').addEventListener('cschange', function(e){ S.fc.start = e.detail; renderFcLists(); touched(); });
   $('fcBal').addEventListener('input', function(e){ S.fc.balance = readMoney(this, e); touched(); });
   $('fcBal').addEventListener('blur', function(){ tidyMoney(this); });
   $('fcInfl').addEventListener('input', function(){ S.fc.infl = parsePct(this.value); touched(); });
   $('fcInfl').addEventListener('blur', function(){ this.value = S.fc.infl ? S.fc.infl.toLocaleString('id-ID') : ''; });
-  $('fcDue').addEventListener('change', function(e){
+  $('fcDue').addEventListener('cschange', function(e){
     var it = find(e.target.dataset.id); if (!it) return;
-    it.due = monthNo(e.target.value); touched();
+    it.due = monthNo(e.detail); touched();
   });
   function findEv(el){ var b = el.closest('.ev'); return b && S.fc.events.filter(function(x){ return x.id === b.dataset.id; })[0]; }
-  // "input" juga terpicu oleh <select>, jadi satu pendengar cukup untuk semua isian baris.
   $('fcEvents').addEventListener('input', function(e){
     var ev = findEv(e.target), k = e.target.dataset.k; if (!ev || !k) return;
-    ev[k] = k === 'amount' ? readMoney(e.target, e) : k === 'month' ? Number(e.target.value) : e.target.value;
+    ev[k] = k === 'amount' ? readMoney(e.target, e) : e.target.value;
+    touched();
+  });
+  $('fcEvents').addEventListener('cschange', function(e){
+    var ev = findEv(e.target); if (!ev) return;
+    if (e.target.dataset.kind === 'month') ev.month = Number(e.detail); else ev.kind = e.detail;
     touched();
   });
   $('fcEvents').addEventListener('focusout', function(e){ if (e.target.dataset.k === 'amount') tidyMoney(e.target); });
