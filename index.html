@@ -698,11 +698,11 @@ document.addEventListener('DOMContentLoaded', function(){
       </section>
       <section class="section">
         <div>
-          <h2>Kejadian khusus</h2>
-          <p class="sub">Uang masuk atau keluar sekali saja, misalnya THR, mudik, atau servis kendaraan.</p>
+          <h2>Pemasukan &amp; pengeluaran tidak rutin</h2>
+          <p class="sub">Yang terjadi sekali dalam setahun ini, misalnya THR, mudik, atau servis kendaraan.</p>
         </div>
         <div class="fc-list" id="fcEvents"></div>
-        <div class="actions"><button class="btn" id="fcAdd" type="button">+ Tambah kejadian</button></div>
+        <div class="actions"><button class="btn" id="fcAdd" type="button">+ Tambah transaksi</button></div>
         <div class="io-status" id="fcStatus" role="status" aria-live="polite" hidden></div>
       </section>
     </div>
@@ -781,7 +781,7 @@ document.addEventListener('DOMContentLoaded', function(){
 
         <div class="share-box" id="shareBox" hidden>
           <h3>Bagikan lewat tautan terkunci</h3>
-          <p class="sub">Seluruh data, termasuk saldo awal dan kejadian khusus di Forecast, ikut di dalam tautan — dipadatkan lalu dienkripsi di browser ini, jadi tidak ada yang dikirim ke server mana pun. Kirim <b>tautan</b> dan <b>kode</b> lewat jalur berbeda (mis. tautan lewat chat, kode lewat SMS atau telepon), supaya satu jalur yang bocor tidak membuka datanya.</p>
+          <p class="sub">Seluruh data, termasuk saldo awal dan transaksi tidak rutin di Forecast, ikut di dalam tautan — dipadatkan lalu dienkripsi di browser ini, jadi tidak ada yang dikirim ke server mana pun. Kirim <b>tautan</b> dan <b>kode</b> lewat jalur berbeda (mis. tautan lewat chat, kode lewat SMS atau telepon), supaya satu jalur yang bocor tidak membuka datanya.</p>
           <div class="field">
             <label for="shareTitle">Judul tautan (opsional)</label>
             <input type="text" id="shareTitle" autocomplete="off" spellcheck="false" placeholder="mis. Anggaran keluarga Oktober">
@@ -2195,7 +2195,7 @@ document.addEventListener('DOMContentLoaded', function(){
   }
 
   function ymLabel(y, m){ return BULAN[m - 1] + ' ' + y; }
-  // Jendela 12 bulan memuat tiap bulan kalender tepat satu kali, jadi kejadian cukup menyimpan 1-12.
+  // Jendela 12 bulan memuat tiap bulan kalender tepat satu kali, jadi transaksi tidak rutin cukup menyimpan 1-12.
   function fcWindow(){
     var d = new Date(), y = d.getFullYear(), m = d.getMonth() + 1, out = [], k;
     if (S.fc.start){ y = Number(S.fc.start.slice(0, 4)); m = Number(S.fc.start.slice(5)); }
@@ -2237,8 +2237,8 @@ document.addEventListener('DOMContentLoaded', function(){
     }).join('') : '<p class="empty">Belum ada pengeluaran dengan frekuensi “per tahun” di kalkulator.</p>';
     $('fcEvents').innerHTML = S.fc.events.map(function(ev){
       return '<div class="ev" data-id="' + ev.id + '">' +
-        '<input type="text" class="ev-name" data-k="name" maxlength="120" placeholder="Nama kejadian" aria-label="Nama kejadian" value="' + esc(ev.name) + '">' +
-        '<button type="button" class="del" aria-label="Hapus ' + esc(ev.name || 'kejadian ini') + '">×</button>' +
+        '<input type="text" class="ev-name" data-k="name" maxlength="120" placeholder="Nama, mis. THR" aria-label="Nama transaksi" value="' + esc(ev.name) + '">' +
+        '<button type="button" class="del" aria-label="Hapus ' + esc(ev.name || 'transaksi ini') + '">×</button>' +
         '<div class="money"><span>Rp</span><input type="text" data-k="amount" inputmode="numeric" autocomplete="off" aria-label="Nominal" placeholder="0" value="' + (ev.amount ? fmt.format(ev.amount) : '') + '"></div>' +
         cselect('kind', ev.id, [{id: 'out', label: 'Keluar'}, {id: 'in', label: 'Masuk'}], ev.kind, 'Jenis') +
         '<div class="ev-m">' + cselect('month', ev.id, months, String(ev.month), 'Bulan') + '</div></div>';
@@ -2275,7 +2275,7 @@ document.addEventListener('DOMContentLoaded', function(){
       rows.map(function(r){ return '<tr><th scope="row">' + r.label + (r.notes.length ? '<small>' + esc(r.notes.join(', ')) + '</small>' : '') + '</th><td>' + money(r.inc) + '</td><td>' + money(r.out) + '</td><td>' + money(r.net) + '</td><td>' + money(r.bal) + '</td></tr>'; }).join('') +
       '</tbody><tfoot><tr><th scope="row">Total</th><td>' + money(tIn) + '</td><td>' + money(tOut) + '</td><td>' + money(tIn - tOut) + '</td><td></td></tr></tfoot></table>';
     $('fcFoot').textContent = 'Angka adalah perkiraan. Setiap bulan dihitung ' + S.days + ' hari sesuai pengaturan kalkulator' +
-      (S.buffer ? ', dan pengeluaran sudah termasuk dana tak terduga ' + S.buffer + '% (tidak berlaku untuk kejadian khusus).' : '.');
+      (S.buffer ? ', dan pengeluaran sudah termasuk dana tak terduga ' + S.buffer + '% (tidak berlaku untuk transaksi tidak rutin).' : '.');
     drawFc(rows, low, last);
   }
 
@@ -2372,7 +2372,7 @@ document.addEventListener('DOMContentLoaded', function(){
     if (!ev.name && !ev.amount){ $('fcAdd').focus(); return; }
     fcUndo = {ev: ev, i: i};
     st.innerHTML = '<span></span><button class="btn ghost" type="button">Urungkan</button>';
-    st.firstChild.textContent = '"' + (ev.name || 'Kejadian tanpa nama') + '" dihapus.';
+    st.firstChild.textContent = '"' + (ev.name || 'Transaksi tanpa nama') + '" dihapus.';
     st.hidden = false; st.lastChild.focus();
   });
   $('fcStatus').addEventListener('click', function(e){
