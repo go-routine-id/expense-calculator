@@ -1,0 +1,8 @@
+.DS_Store
+.claude/
+.playwright-mcp/
+# Cadangan & paket lama: tetap di disk, riwayat sekarang di git
+*.bak*
+*.zip
+# Catatan sesi lokal
+superflow-context/
