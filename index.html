@@ -813,18 +813,43 @@ document.addEventListener('DOMContentLoaded', function(){
   var KEY = 'kalkulator-pengeluaran-v1';
   var uid = 0; function nid(){ uid++; return 'r' + Date.now().toString(36) + uid; }
 
-  function blank(){ return {income:0, days:30, workdays:22, buffer:10, items:[{id:nid(), name:'', amount:0, freq:'hari', cat:'makan', on:true}]}; }
+  var DEF_DAYS = 30;
+  function blank(){ return {income:0, days:DEF_DAYS, workdays:22, buffer:10, items:[{id:nid(), name:'', amount:0, freq:'hari', cat:'makan', on:true}]}; }
 
   var S;
   try { var raw = localStorage.getItem(KEY); S = raw ? JSON.parse(raw) : null; } catch(e){ S = null; }
   // isSample: penanda data contoh dari versi lama — dibuang agar user mulai dari kosong.
   if (!S || !Array.isArray(S.items) || S.isSample) S = blank();
+  // Versi lama bisa menyimpan 0 hari (kolom dikosongkan lalu halaman ditutup), yang membuat
+  // hitungan per hari dibagi nol.
+  S.days = clampInt(S.days || DEF_DAYS, 1, 31, DEF_DAYS);
 
   function save(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} }
 
   var fmt = new Intl.NumberFormat('id-ID');
   function rp(n){ n = Math.round(n || 0); return (n < 0 ? '−Rp' : 'Rp') + fmt.format(Math.abs(n)); }
   function digits(s){ var d = String(s).replace(/\D/g,''); return d ? parseInt(d,10) : 0; }
+  // Nominal uang -> {v: rupiah bulat, dec: teks desimal yang sedang diketik, atau null}.
+  // Sen dibuang, bukan ikut disambung: "15.000,00" = 15000, bukan 1500000.
+  // Titik di ujung ("15000.50") hanya dianggap desimal kalau nilainya ditempel atau dari berkas;
+  // saat mengetik, "15.00" adalah "15.000" yang satu angkanya baru dihapus.
+  function parseMoney(text, pasted){
+    var s = String(text).replace(/[^0-9.,]/g, ''), cut;
+    if (/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(s)) return {v: digits(s.split('.')[0]), dec: null}; // gaya Inggris: 15,000.00
+    cut = s.lastIndexOf(',');
+    if (cut >= 0) return {v: digits(s.slice(0, cut)), dec: s.slice(cut + 1).replace(/\D/g, '').slice(0, 2)};
+    if (pasted && /\.\d{1,2}$/.test(s)) s = s.slice(0, s.lastIndexOf('.'));
+    return {v: digits(s), dec: null};
+  }
+  // Rapikan isi kolom nominal dan kembalikan nilainya. Koma yang sedang diketik dibiarkan
+  // tampil sampai kolom ditinggalkan; kalau langsung dihapus, "00" berikutnya ikut tersambung.
+  function readMoney(el, e){
+    var pasted = !!e && (e.inputType === 'insertFromPaste' || e.inputType === 'insertFromDrop');
+    var m = parseMoney(el.value, pasted);
+    el.value = m.v ? fmt.format(m.v) + (m.dec !== null && !pasted ? ',' + m.dec : '') : '';
+    return m.v;
+  }
+  function tidyMoney(el){ el.value = el.value.split(',')[0]; }
   function pct(n){ return (Math.round(n*10)/10).toLocaleString('id-ID') + '%'; }
 
   function offDays(){ return Math.max(0, (S.days||0) - (S.workdays||0)); }
@@ -964,21 +989,31 @@ document.addEventListener('DOMContentLoaded', function(){
     $('startHint').hidden = filledCount() > 0;
   }
 
-  function touched(){ save(); compute(); if (listStatus && !listStatus.hidden){ listStatus.hidden = true; listUndo = null; } }
+  // Begitu data berubah lagi, semua "Urungkan" yang lama dicabut: salinannya sudah basi dan
+  // kalau dipakai akan menghapus perubahan yang dibuat sesudahnya.
+  function dropUndos(){
+    listUndo = undoState = openUndoState = null;
+    listStatus.hidden = true;
+    ['undoImport', 'openUndo'].forEach(function(id){ var b = $(id); if (b) b.remove(); });
+  }
+  function touched(){ save(); compute(); dropUndos(); }
 
   // settings inputs
   function bindNum(id, key, min, max, money){
     var el = $(id);
     el.value = money ? (S[key] ? fmt.format(S[key]) : '') : S[key];
-    el.addEventListener('input', function(){
-      var v = digits(el.value);
-      if (money){ el.value = v ? fmt.format(v) : ''; }
-      S[key] = v; touched(); if (key!=='income') S.items.forEach(updateHint);
+    function setNum(v){ if (S[key] === v) return; S[key] = v; touched(); S.items.forEach(updateHint); }
+    // Kolom kosong berarti 0 kalau 0 memang boleh; kalau tidak (hari), nilai terakhir dipertahankan.
+    function typed(){ return /\d/.test(el.value) ? digits(el.value) : (min === 0 ? 0 : S[key]); }
+    el.addEventListener('input', function(e){
+      if (money){ S[key] = readMoney(el, e); touched(); return; }
+      // Nilai di luar batas (mis. 0 hari) tidak ikut dihitung; dirapikan saat kolom ditinggalkan.
+      var v = typed(); if (v >= min && v <= max) setNum(v);
     });
     el.addEventListener('blur', function(){
-      if (money) return;
-      var v = Math.min(max, Math.max(min, digits(el.value) || min));
-      S[key] = v; el.value = v; touched(); S.items.forEach(updateHint);
+      if (money){ tidyMoney(el); return; }
+      var v = Math.min(max, Math.max(min, typed()));
+      setNum(v); el.value = v;
     });
   }
   bindNum('income','income',0,1e15,true);
@@ -995,9 +1030,10 @@ document.addEventListener('DOMContentLoaded', function(){
     // updateHint dan touched() jalan dua kali untuk satu kali tekan.
     if (t.classList.contains('r-on')){ setItemOn(it, t.checked); return; }
     if (t.id.indexOf('name-')===0) it.name = t.value;
-    else if (t.id.indexOf('amt-')===0){ var v = digits(t.value); it.amount = v; t.value = v ? fmt.format(v) : ''; }
+    else if (t.id.indexOf('amt-')===0)it.amount = readMoney(t, e);
     updateHint(it); touched();
   });
+  rowsEl.addEventListener('focusout', function(e){ if (e.target.id.indexOf('amt-')===0) tidyMoney(e.target); });
   // ---------- Dropdown kustom (pengganti <select> bawaan) ----------
   var openCS = null;
   function closeCS(){
@@ -1083,7 +1119,7 @@ document.addEventListener('DOMContentLoaded', function(){
     $('income').value = S.income ? fmt.format(S.income) : '';
     $('days').value = S.days; $('workdays').value = S.workdays; $('buffer').value = S.buffer;
   }
-  function resetTo(next){ S = next; save(); syncSettings(); renderRows(); compute(); }
+  function resetTo(next){ S = next; save(); syncSettings(); renderRows(); compute(); dropUndos(); }
 
   // ---------- Konfirmasi & urungkan untuk aksi yang menghapus data ----------
   var confirmBox = $('confirmBox'), pendingAction = null, confirmTrigger = null;
@@ -1105,11 +1141,11 @@ document.addEventListener('DOMContentLoaded', function(){
     listStatus.innerHTML = '<span></span><button class="btn ghost" id="listUndo" type="button">Urungkan</button>';
     listStatus.firstChild.textContent = msg; listStatus.hidden = false;
   }
-  function doReset(next, msg){ listUndo = JSON.parse(JSON.stringify(S)); resetTo(next); showUndo(msg); }
+  function doReset(next, msg){ var snap = JSON.parse(JSON.stringify(S)); resetTo(next); listUndo = snap; showUndo(msg); }
   listStatus.addEventListener('click', function(e){
     if (e.target.id !== 'listUndo' || !listUndo) return;
-    resetTo(listUndo); listUndo = null;
-    listStatus.className = 'io-status ok'; listStatus.textContent = 'Data sebelumnya sudah dikembalikan.';
+    resetTo(listUndo);
+    listStatus.className = 'io-status ok'; listStatus.textContent = 'Data sebelumnya sudah dikembalikan.'; listStatus.hidden = false;
   });
 
   $('resetBtn').addEventListener('click', function(){
@@ -1207,7 +1243,7 @@ document.addEventListener('DOMContentLoaded', function(){
     var list = Array.isArray(d) ? d : (d && Array.isArray(d.items) ? d.items : null);
     if (!list) throw new Error('Tidak ada daftar pengeluaran ("items") di file ini.');
     var items = list.filter(function(x){ return x && typeof x === 'object'; }).map(function(x){
-      var amt = typeof x.amount === 'string' ? digits(x.amount) : Math.max(0, Math.round(Number(x.amount) || 0));
+      var amt = typeof x.amount === 'string' ? parseMoney(x.amount, true).v : Math.max(0, Math.round(Number(x.amount) || 0));
       return {
         id: nid(),
         name: String(x.name == null ? '' : x.name).slice(0, 120),
@@ -1241,8 +1277,8 @@ document.addEventListener('DOMContentLoaded', function(){
     r.onload = function(){
       try {
         var next = parseImport(String(r.result));
-        undoState = JSON.parse(JSON.stringify(S));
-        resetTo(next); copyArea.hidden = true;
+        var snap = JSON.parse(JSON.stringify(S));
+        resetTo(next); undoState = snap; copyArea.hidden = true;
         showStatus('ok', next.items.length + ' pengeluaran diimpor dari ' + f.name + '.', true);
       } catch(err){ showStatus('err', err.message + ' Data kamu tidak diubah.'); }
     };
@@ -1252,7 +1288,7 @@ document.addEventListener('DOMContentLoaded', function(){
 
   ioStatus.addEventListener('click', function(e){
     if (e.target.id === 'undoImport' && undoState){
-      resetTo(undoState); undoState = null;
+      resetTo(undoState);
       showStatus('', 'Impor diurungkan. Data sebelumnya dikembalikan.');
     }
   });
@@ -1774,11 +1810,13 @@ document.addEventListener('DOMContentLoaded', function(){
   var SH_WEAK = ['123456','1234567','12345678','123456789','1234567890','000000','111111','222222',
     '333333','444444','555555','666666','777777','888888','999999','654321','PASSWORD','PASSWORT',
     'QWERTY','QWERTYUIOP','ASDFGH','ILOVEYOU','ADMIN','LETMEIN','RAHASIA','KALKULATOR','ABC123','TEST123'];
+  // Tautan bisa dicoba-coba offline tanpa batas, jadi kode angka saja harus jauh lebih panjang.
+  var SH_MIN_DIGITS = 12, SH_MIN_CHARS = 8;
   function codeProblem(code){
     var c = normCode(code), digits = /^[0-9]+$/.test(c);
     if (!c) return 'Kode masih kosong.';
-    if (digits && c.length < 6) return 'Kode angka minimal 6 digit. Lebih baik 8 atau lebih.';
-    if (!digits && c.length < 8) return 'Kode minimal 8 karakter.';
+    if (digits && c.length < SH_MIN_DIGITS) return 'Kode angka saja minimal ' + SH_MIN_DIGITS + ' digit. Kalau dicampur huruf cukup ' + SH_MIN_CHARS + ' karakter.';
+    if (!digits && c.length < SH_MIN_CHARS) return 'Kode minimal ' + SH_MIN_CHARS + ' karakter.';
     if (SH_WEAK.indexOf(c) >= 0) return 'Kode ini terlalu mudah ditebak. Pakai yang lain.';
     if (/^(.)\1+$/.test(c)) return 'Kode ini cuma satu karakter yang diulang. Pakai yang lain.';
     return '';
@@ -1804,6 +1842,13 @@ document.addEventListener('DOMContentLoaded', function(){
   }
   shareCodeEl.addEventListener('input', shareHintUpdate);
 
+  // Halaman yang dibuka dari berkas atau server di komputer sendiri: alamatnya tidak bisa
+  // dijangkau orang lain, dan alamat berkas ikut membawa nama folder/pengguna komputer.
+  function localWarning(){
+    if (location.protocol === 'file:') return 'Halaman ini dibuka dari berkas di komputermu, jadi tautannya tidak bisa dibuka orang lain dan ikut memuat lokasi folder (biasanya termasuk nama pengguna komputer). Untuk berbagi, pakai Ekspor JSON atau buka kalkulator versi online.';
+    if (/^(localhost|127\.0\.0\.1|\[::1\]|.+\.(test|localhost))$/.test(location.hostname)) return 'Halaman ini berjalan di server lokal, jadi tautannya tidak bisa dibuka dari perangkat lain. Untuk berbagi, pakai Ekspor JSON atau buka kalkulator versi online.';
+    return '';
+  }
   function shareBaseUrl(){
     if (location.protocol === 'file:') return location.href.split('#')[0];
     return location.origin + location.pathname + location.search;
@@ -1812,13 +1857,13 @@ document.addEventListener('DOMContentLoaded', function(){
     var p;
     try { p = navigator.clipboard && navigator.clipboard.writeText(text); } catch(e){ p = null; }
     function manual(){ shareUrlEl.focus(); shareUrlEl.select(); shareSay('', 'Tidak bisa menyalin otomatis. Tautan sudah dipilih, tekan Ctrl+C / Salin.'); }
-    if (p && p.then) p.then(function(){ shareSay('ok', okMsg); }, manual);
+    if (p && p.then) p.then(function(){ var warn = localWarning(); shareSay(warn ? 'err' : 'ok', warn ? 'Tersalin, tapi: ' + warn : okMsg); }, manual);
     else manual();
   }
 
   $('shareBtn').addEventListener('click', function(){
     shareBox.hidden = false; shareOut.hidden = true;
-    shareSay('', '');
+    shareSay(localWarning() ? 'err' : '', localWarning());
     if (!hasCrypto()){
       shareSay('err', 'Peramban ini tidak mengaktifkan enkripsi (butuh HTTPS). Pakai Ekspor JSON, atau buka halaman versi online.');
       return;
@@ -1855,7 +1900,8 @@ document.addEventListener('DOMContentLoaded', function(){
     packShare(c1, shareTitleEl.value).then(function(token){
       var url = shareBaseUrl() + '#s=' + token;
       shareUrlEl.value = url; shareOut.hidden = false;
-      shareSay('ok', 'Tautan siap. Salin, lalu kirim kodenya lewat jalur berbeda.');
+      var warn = localWarning();
+      shareSay(warn ? 'err' : 'ok', warn || 'Tautan siap. Salin, lalu kirim kodenya lewat jalur berbeda.');
       var judul = cleanTitle(shareTitleEl.value);
       shareNoteEl.textContent = (judul ? 'Judul: “' + judul + '”. ' : '') + 'Panjang tautan ' + url.length + ' karakter.' +
         (url.length > SH_MAX_URL ? ' Sebagian aplikasi chat memotong tautan sepanjang ini — pertimbangkan mengurangi jumlah baris.' : '');
@@ -1935,7 +1981,7 @@ document.addEventListener('DOMContentLoaded', function(){
   }
 
   $('openGo').addEventListener('click', function(){
-    var btn = this, code = openCodeEl.value;
+    var btn = this, code = openCodeEl.value, tok = openToken;
     if (!openToken) return;
     if (!normCode(code)){ openSay('err', 'Isi kodenya dulu.'); openCodeEl.focus(); return; }
     btn.disabled = true;
@@ -1943,12 +1989,14 @@ document.addEventListener('DOMContentLoaded', function(){
     btn.textContent = 'Membuka…';
     openSay('', 'Membuka…');
     unpackShare(openToken, code).then(function(res){
+      if (openToken !== tok) return; // tautannya sudah diganti atau ditutup selagi dibuka
       openNext = res.state; openTitle = res.title;
       openStep1.hidden = true; openStep2.hidden = false;
       renderPreview(res.state, res.title);
       openSay('ok', res.title ? 'Tautan “' + res.title + '” terbuka. Periksa isinya dulu sebelum disimpan.'
                               : 'Tautan terbuka. Periksa isinya dulu sebelum disimpan.');
     }, function(err){
+      if (openToken !== tok) return;
       openSay('err', (err && err.message) || 'Tautan tidak bisa dibuka.');
       openCodeEl.select();
     }).then(function(){ btn.disabled = false; btn.textContent = label; });
@@ -1959,9 +2007,8 @@ document.addEventListener('DOMContentLoaded', function(){
 
   $('openSave').addEventListener('click', function(){
     if (!openNext) return;
-    openUndoState = JSON.parse(JSON.stringify(S));
-    var n = openNext.items.length;
-    resetTo(openNext);
+    var snap = JSON.parse(JSON.stringify(S)), n = openNext.items.length;
+    resetTo(openNext); openUndoState = snap;
     openStep1.hidden = true; openStep2.hidden = true;
     openMsg.className = 'io-status ok';
     openMsg.innerHTML = '<span></span>' +
@@ -1977,7 +2024,7 @@ document.addEventListener('DOMContentLoaded', function(){
   });
   openMsg.addEventListener('click', function(e){
     if (e.target.id === 'openUndo' && openUndoState){
-      resetTo(openUndoState); openUndoState = null;
+      resetTo(openUndoState);
       openMsg.className = 'io-status';
       openMsg.textContent = 'Penyimpanan diurungkan. Data sebelumnya sudah dikembalikan.';
       return;
@@ -1985,9 +2032,10 @@ document.addEventListener('DOMContentLoaded', function(){
     if (e.target.id === 'openClose') openClose();
   });
 
-  (function initShare(){
+  function initShare(){
     var token = readShareToken();
-    if (!token) return;
+    if (!token){ if (openToken) openClose(); return; }
+    openReset(false);
     openToken = token;
     openBox.hidden = false;
     setLockMode(true);
@@ -2000,7 +2048,10 @@ document.addEventListener('DOMContentLoaded', function(){
       return;
     }
     openCodeEl.focus();
-  })();
+  }
+  initShare();
+  // Tautan yang ditempel di tab yang sudah terbuka hanya mengganti hash, tanpa memuat ulang.
+  window.addEventListener('hashchange', initShare);
 
   renderRows(); compute();
 })();
