@@ -96,7 +96,7 @@ h1{font-family:var(--f-display);font-size:clamp(26px,4vw,36px);line-height:1.2;f
 .num{font-family:var(--f-num);font-variant-numeric:tabular-nums}
 
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start}
-@media (max-width:920px){.layout{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:1100px){.layout{grid-template-columns:minmax(0,1fr)}}
 
 .panel{position:relative;border:1px solid var(--edge);border-radius:var(--r);box-shadow:var(--lift)}
 /* Blur dipasang di lapisan ::before, bukan di panelnya: backdrop-filter pada panel membuat urutan tumpukan
@@ -130,7 +130,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .list-head{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
 .notice{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--warn-soft);color:var(--warn);
   border:1px solid currentColor;border-radius:var(--r-ctl);padding:10px 12px;font-size:13px;font-weight:600}
-.cols,.row{display:grid;grid-template-columns:36px minmax(0,1.5fr) minmax(0,1.15fr) minmax(0,1fr) minmax(0,1.1fr) 36px;gap:8px;align-items:center}
+.cols,.row{display:grid;grid-template-columns:36px minmax(0,1.3fr) minmax(164px,1.15fr) minmax(0,1fr) minmax(0,1.1fr) 36px;gap:8px;align-items:center}
 .cols{font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding-inline:2px}
 .rows{display:flex;flex-direction:column;gap:10px}
 .row{padding-bottom:10px;border-bottom:1px dashed var(--line);row-gap:6px}
@@ -179,6 +179,17 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .row{grid-template-columns:36px minmax(0,1fr) minmax(0,1fr) 36px;grid-template-areas:"tgl name name del" "tgl amt freq freq" "tgl cat cat cat" "tgl hint hint hint"}
   .row .tgl{grid-area:tgl;align-self:start}.row .r-name{grid-area:name}.row .fld-amt{grid-area:amt}.row .fld-freq{grid-area:freq}.row .fld-cat{grid-area:cat}.row .del{grid-area:del}.row .hint{grid-area:hint}
 }
+/* Layar sedang, dan layar lebar yang baru saja berbagi tempat dengan ringkasan: lima kolom sejajar terlalu sempit untuk nominal panjang, jadi nama dapat baris sendiri */
+@media (min-width:621px) and (max-width:800px),(min-width:1101px) and (max-width:1200px){
+  .cols{display:none}
+  .row{grid-template-columns:36px minmax(172px,1.2fr) minmax(0,1fr) minmax(0,1fr) 36px;grid-template-areas:"tgl name name name del" ". amt freq cat ." ". hint hint hint ."}
+  .fld{display:block;min-width:0}
+  .row .tgl{grid-area:tgl}.row .r-name{grid-area:name}.row .fld-amt{grid-area:amt}.row .fld-freq{grid-area:freq}.row .fld-cat{grid-area:cat}.row .del{grid-area:del}.row .hint{grid-area:hint}
+}
+/* Daftar pilihan boleh lebih lebar dari tombolnya supaya labelnya tidak terpotong; kategori melebar ke kiri
+   karena kolomnya paling kanan */
+.cs-list{right:auto;width:max-content;max-width:min(320px,calc(100vw - 32px))}
+@media (min-width:621px){.fld-cat .cs-list{left:auto;right:0}.fld-freq .cs-btn{padding-inline:11px 10px;gap:4px}}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .btn{border:1px solid var(--line);box-shadow:var(--shine);background:var(--fill);border-radius:var(--r-ctl);padding:9px 16px;font-weight:600;font-size:14px;cursor:pointer;min-height:44px;
   transition:background-color .2s ease,border-color .2s ease,color .2s ease}
@@ -235,7 +246,7 @@ html.lock .layout,html.lock .mbar{display:none}
 
 /* summary */
 .summary{position:sticky;top:calc(env(safe-area-inset-top, 0px) + 16px)}
-@media (max-width:920px){.summary{position:relative;top:auto}}
+@media (max-width:1100px){.summary{position:relative;top:auto}}
 .hero{padding:22px 20px 18px;display:flex;flex-direction:column;gap:4px}
 .hero .label{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .hero .big{font-family:var(--f-num);font-size:clamp(28px,5vw,34px);font-weight:600;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -282,7 +293,7 @@ html.lock .layout,html.lock .mbar{display:none}
 footer{font-size:12.5px;color:var(--muted);max-width:70ch}
 /* Bilah ringkasan bawah: hanya di layar sempit */
 .mbar{display:none}
-@media (max-width:920px){
+@media (max-width:1100px){
   body{padding-bottom:calc(92px + env(safe-area-inset-bottom, 0px))}
   .summary{scroll-margin-top:calc(env(safe-area-inset-top, 0px) + 12px)}
   .mbar{display:flex;align-items:center;gap:14px;position:fixed;left:0;right:0;bottom:0;z-index:20;width:100%;
