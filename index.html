@@ -540,6 +540,15 @@ html[data-view="fc"] .mbar{display:none}
 .ev .money{grid-column:1/-1}
 .ev .ev-m{grid-column:2/-1}
 .ev .del{width:44px}
+/* Target tabungan: kolom isian menyesuaikan lebar panel, dan tiap nominal selalu cukup untuk angka miliaran */
+.goal-f{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+.goal-note{grid-column:1/-1;font-size:13px;color:var(--muted);margin:0}
+.goal-note b{color:var(--ink);font-weight:600}
+.goal-note.ok{color:var(--good)}.goal-note.warn{color:var(--warn)}
+.goal-sum{display:flex;flex-direction:column;gap:10px}
+.goal-sum .tot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 12px;font-size:13px;color:var(--muted);margin:0}
+.goal-sum .tot b{font-size:17px;font-weight:600;color:var(--ink);white-space:nowrap}
+.fund-v{font-size:20px;font-weight:600;margin:0}
 .fc-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .fc-tiles > div{padding:16px 20px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .fc-tiles > div + div{border-left:1px solid var(--line)}
@@ -750,6 +759,17 @@ document.addEventListener('DOMContentLoaded', function(){
         <div class="actions"><button class="btn" id="fcAdd" type="button">+ Tambah transaksi</button></div>
         <div class="io-status" id="fcStatus" role="status" aria-live="polite" hidden></div>
       </section>
+      <section class="section">
+        <div>
+          <h2>Target tabungan</h2>
+          <p class="sub">Misalnya dana liburan atau uang muka rumah, paling banyak <span id="goalMax"></span> target. Tabungan bukan pengeluaran, jadi grafik dan tabel tidak ikut berubah.</p>
+        </div>
+        <p class="sub">Uang yang sudah terkumpul dianggap terpisah dari Saldo awal. Jangan masukkan uang yang sama di keduanya.</p>
+        <div class="fc-list" id="goalList"></div>
+        <div class="actions"><button class="btn" id="goalAdd" type="button">+ Tambah target</button></div>
+        <div class="io-status" id="goalStatus" role="status" aria-live="polite" hidden></div>
+        <div class="goal-sum" id="goalSum" role="status"></div>
+      </section>
     </div>
 
     <div class="panel">
@@ -758,6 +778,13 @@ document.addEventListener('DOMContentLoaded', function(){
         <div class="io-status" id="fcNote" role="status"></div>
         <h2>Saldo di akhir tiap bulan</h2>
         <div class="fc-chart" id="fcChart"></div>
+      </section>
+      <section class="section">
+        <div>
+          <h2>Dana darurat</h2>
+          <p class="sub">Kalau pemasukan berhenti, Saldo awal cukup untuk berapa lama?</p>
+        </div>
+        <div id="fundOut"></div>
       </section>
       <section class="section">
         <h2>Rincian per bulan</h2>
@@ -833,7 +860,7 @@ document.addEventListener('DOMContentLoaded', function(){
 
         <div class="share-box" id="shareBox" hidden>
           <h3>Bagikan lewat tautan terkunci</h3>
-          <p class="sub">Seluruh data, termasuk saldo awal dan transaksi tidak rutin di Forecast, ikut di dalam tautan — dipadatkan lalu dienkripsi di browser ini, jadi tidak ada yang dikirim ke server mana pun. Kirim <b>tautan</b> dan <b>kode</b> lewat jalur berbeda (mis. tautan lewat chat, kode lewat SMS atau telepon), supaya satu jalur yang bocor tidak membuka datanya.</p>
+          <p class="sub">Seluruh data, termasuk saldo awal, transaksi tidak rutin, dan target tabungan di Forecast, ikut di dalam tautan — dipadatkan lalu dienkripsi di browser ini, jadi tidak ada yang dikirim ke server mana pun. Kirim <b>tautan</b> dan <b>kode</b> lewat jalur berbeda (mis. tautan lewat chat, kode lewat SMS atau telepon), supaya satu jalur yang bocor tidak membuka datanya.</p>
           <div class="field">
             <label for="shareTitle">Judul tautan (opsional)</label>
             <input type="text" id="shareTitle" autocomplete="off" spellcheck="false" placeholder="mis. Anggaran keluarga Oktober">
@@ -951,6 +978,10 @@ document.addEventListener('DOMContentLoaded', function(){
   var uid = 0; function nid(){ uid++; return 'r' + Date.now().toString(36) + uid; }
 
   var DEF_DAYS = 30;
+  // Batas forecast ada di sini karena cleanFc() sudah dipakai saat data dimuat di bawah.
+  var FC_MONTHS = 12, FC_MAX_EVENTS = 100, FC_FIXED_CAT = 'cicilan'; // angsuran tetap, tidak ikut naik harga
+  var GOAL_MAX = 5, GOAL_MONTHS = 36;  // jumlah target tabungan, dan pilihan bulan targetnya
+  var FUND_MAX_MONTHS = 120;           // dana darurat di atas ini cukup ditulis "lebih dari 10 tahun"
   function blank(){ return {income:0, days:DEF_DAYS, workdays:22, buffer:10, items:[{id:nid(), name:'', amount:0, freq:'hari', cat:'makan', on:true}]}; }
 
   var S;
@@ -1130,8 +1161,8 @@ document.addEventListener('DOMContentLoaded', function(){
   // Begitu data berubah lagi, semua "Urungkan" yang lama dicabut: salinannya sudah basi dan
   // kalau dipakai akan menghapus perubahan yang dibuat sesudahnya.
   function dropUndos(){
-    listUndo = undoState = openUndoState = fcUndo = null;
-    listStatus.hidden = $('fcStatus').hidden = true;
+    listUndo = undoState = openUndoState = fcUndo = goalUndo = null;
+    listStatus.hidden = $('fcStatus').hidden = $('goalStatus').hidden = true;
     ['undoImport', 'openUndo'].forEach(function(id){ var b = $(id); if (b) b.remove(); });
   }
   function touched(){ save(); compute(); dropUndos(); }
@@ -1847,6 +1878,8 @@ document.addEventListener('DOMContentLoaded', function(){
     if (t) o.n = t;
     if (fromFc) o.v = 1; // buka di tab forecast
     if (hasFc(S.fc)) o.f = [S.fc.start, S.fc.balance, S.fc.infl, S.fc.events.map(function(x){ return [x.name, x.amount, x.kind === 'in' ? 1 : 0, x.month]; })];
+    // Target tabungan di kunci terpisah, supaya "f" tetap terbaca oleh versi lama (yang mengabaikan "g").
+    if (S.fc.goals.length) o.g = S.fc.goals.map(function(g){ return [g.name, g.amount, g.saved, g.due]; });
     return o;
   }
 
@@ -1861,6 +1894,8 @@ document.addEventListener('DOMContentLoaded', function(){
       forecast: {start: f[0], balance: f[1], infl: f[2], events: (Array.isArray(f[3]) ? f[3] : []).map(function(x){
         x = Array.isArray(x) ? x : [];
         return {name: x[0], amount: x[1], kind: x[2] === 1 ? 'in' : 'out', month: x[3]};
+      }), goals: (Array.isArray(o.g) ? o.g : []).filter(Array.isArray).map(function(x){
+        return {name: x[0], amount: x[1], saved: x[2], due: x[3]};
       })},
       income: o.i, days: o.d, workdays: o.w, buffer: o.b,
       items: o.t.map(function(row){
@@ -2130,6 +2165,11 @@ document.addEventListener('DOMContentLoaded', function(){
       next.fc.events.forEach(function(x){
         h += '<div class="row"><span class="k">' + esc(x.name || '(tanpa nama)') + ' · ' + BULAN[x.month - 1] + (x.kind === 'in' ? ' · masuk' : ' · keluar') + '</span><b>' + rp(x.amount) + '</b></div>';
       });
+      if (next.fc.goals.length) h += '<div class="hd">Target tabungan</div>';
+      next.fc.goals.forEach(function(g){
+        h += '<div class="row"><span class="k">' + esc(g.name || '(tanpa nama)') + ' · sampai ' + ymText(g.due) +
+             (g.saved ? ' · terkumpul ' + rp(g.saved) : '') + '</span><b>' + rp(g.amount) + '</b></div>';
+      });
     }
     openPrev.innerHTML = h;
     openPrev.scrollTop = 0;
@@ -2225,8 +2265,7 @@ document.addEventListener('DOMContentLoaded', function(){
 
   // ---------- Forecast 12 bulan ----------
   var BULAN = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
-  var FC_MONTHS = 12, FC_MAX_EVENTS = 100, FC_FIXED_CAT = 'cicilan'; // angsuran tetap, tidak ikut naik harga
-  var fcUndo = null;
+  var fcUndo = null, goalUndo = null;
 
   function monthNo(v){ v = Number(v); return v >= 1 && v <= 12 && v === Math.floor(v) ? v : undefined; }
   function parsePct(v){
@@ -2234,24 +2273,38 @@ document.addEventListener('DOMContentLoaded', function(){
     return isFinite(n) ? Math.min(100, Math.round(n * 10) / 10) : 0;
   }
   function cleanMoney(v){ return Math.min(1e15, Math.max(0, Math.round(Number(v) || 0))); }
+  // Bulan "YYYY-MM" dan nomor urutnya, supaya selisih bulan cukup dikurangkan walau beda tahun.
+  function ymOk(v){ return typeof v === 'string' && /^20\d\d-(0[1-9]|1[0-2])$/.test(v); }
+  function ymNo(s){ return Number(s.slice(0, 4)) * 12 + Number(s.slice(5)) - 1; }
+  function ymId(n){ return Math.floor(n / 12) + '-' + ('0' + (n % 12 + 1)).slice(-2); }
+  function ymText(s){ return ymLabel(s.slice(0, 4), Number(s.slice(5))); }
+  function startNo(start){ var d = new Date(); return start ? ymNo(start) : d.getFullYear() * 12 + d.getMonth(); }
   // Saringan tunggal untuk data forecast dari localStorage, berkas, dan tautan. Data lama
   // tidak punya bagian ini, jadi yang kosong dikembalikan ke nilai awal. start kosong = bulan ini.
   function cleanFc(o){
     o = o && typeof o === 'object' ? o : {};
+    var start = ymOk(o.start) ? o.start : '';
     return {
-      start: /^20\d\d-(0[1-9]|1[0-2])$/.test(o.start) ? o.start : '',
+      start: start,
       balance: cleanMoney(o.balance), infl: parsePct(o.infl),
       events: (Array.isArray(o.events) ? o.events : []).filter(function(x){ return x && typeof x === 'object'; }).slice(0, FC_MAX_EVENTS).map(function(x){
         return {id: nid(), name: String(x.name == null ? '' : x.name).slice(0, 120), amount: cleanMoney(x.amount),
                 kind: x.kind === 'in' ? 'in' : 'out', month: monthNo(x.month) || 1};
+      }),
+      // Bulan target yang tidak terbaca jatuh ke bulan forecast terakhir, sama seperti target baru.
+      goals: (Array.isArray(o.goals) ? o.goals : []).filter(function(x){ return x && typeof x === 'object'; }).slice(0, GOAL_MAX).map(function(x){
+        return {id: nid(), name: String(x.name == null ? '' : x.name).slice(0, 120), amount: cleanMoney(x.amount),
+                saved: cleanMoney(x.saved), due: ymOk(x.due) ? x.due : goalDefDue(start)};
       })
     };
   }
-  function hasFc(f){ return !!(f.start || f.balance || f.infl || f.events.length); }
+  function goalDefDue(start){ return ymId(startNo(start) + FC_MONTHS - 1); }
+  function hasFc(f){ return !!(f.start || f.balance || f.infl || f.events.length || f.goals.length); }
   function fcData(){
-    var f = S.fc;
-    return {start: f.start, balance: f.balance, infl: f.infl, events: f.events.map(function(x){
+    var f = S.fc, d = {start: f.start, balance: f.balance, infl: f.infl, events: f.events.map(function(x){
       return {name: x.name, amount: x.amount, kind: x.kind, month: x.month}; })};
+    if (f.goals.length) d.goals = f.goals.map(function(g){ return {name: g.name, amount: g.amount, saved: g.saved, due: g.due}; });
+    return d;
   }
 
   function ymLabel(y, m){ return BULAN[m - 1] + ' ' + y; }
@@ -2304,6 +2357,27 @@ document.addEventListener('DOMContentLoaded', function(){
         '<div class="ev-m">' + cselect('month', ev.id, months, String(ev.month), 'Bulan') + '</div></div>';
     }).join('');
     $('fcAdd').disabled = S.fc.events.length >= FC_MAX_EVENTS;
+    renderGoalList();
+  }
+  function renderGoalList(){
+    var first = startNo(S.fc.start), months = [], k, id;
+    for (k = 0; k < GOAL_MONTHS; k++){ id = ymId(first + k); months.push({id: id, label: ymText(id)}); }
+    $('goalList').innerHTML = S.fc.goals.map(function(g, i){
+      // Bulan mulai bisa digeser sesudah target dibuat. Bulan yang tersimpan tetap ditawarkan, tidak diganti diam-diam.
+      var at = ymNo(g.due) - first, own = {id: g.due, label: ymText(g.due)};
+      var list = at < 0 ? [own].concat(months) : at >= GOAL_MONTHS ? months.concat(own) : months;
+      var amt = function(k, label){
+        return '<div class="field"><label for="goal-' + k + '-' + g.id + '">' + label + '</label><div class="money"><span>Rp</span>' +
+          '<input type="text" id="goal-' + k + '-' + g.id + '" data-k="' + k + '" inputmode="numeric" autocomplete="off" placeholder="0" value="' + (g[k] ? fmt.format(g[k]) : '') + '"></div></div>';
+      };
+      return '<div class="ev goal" role="group" aria-label="Target ' + (i + 1) + '" data-id="' + g.id + '">' +
+        '<input type="text" class="ev-name" data-k="name" maxlength="120" placeholder="Nama, mis. liburan" aria-label="Nama target" value="' + esc(g.name) + '">' +
+        '<button type="button" class="del" aria-label="Hapus ' + esc(g.name || 'target ini') + '">×</button>' +
+        '<div class="goal-f">' + amt('amount', 'Jumlah target') + amt('saved', 'Sudah terkumpul (opsional)') +
+        '<div class="field"><label for="cs-gdue-' + g.id + '">Terkumpul paling lambat</label>' + cselect('gdue', g.id, list, g.due, 'Terkumpul paling lambat') + '</div></div>' +
+        '<p class="goal-note" id="goal-note-' + g.id + '"></p></div>';
+    }).join('');
+    $('goalAdd').disabled = S.fc.goals.length >= GOAL_MAX;
   }
   function syncForecast(){
     var d = new Date(), list = [], k, m;
@@ -2316,6 +2390,67 @@ document.addEventListener('DOMContentLoaded', function(){
     $('fcBal').value = S.fc.balance ? fmt.format(S.fc.balance) : '';
     $('fcInfl').value = S.fc.infl ? S.fc.infl.toLocaleString('id-ID') : '';
     renderFcLists();
+  }
+
+  // ---------- Target tabungan & dana darurat ----------
+  // n = jumlah bulan menyisihkan, dari bulan mulai sampai bulan target (keduanya ikut dihitung).
+  function goalInfo(g, first){
+    var need = Math.max(0, g.amount - g.saved), n = ymNo(g.due) - first + 1;
+    return {state: !g.amount ? 'empty' : !need ? 'done' : n < 1 ? 'past' : 'open', need: need, n: n, per: n < 1 ? 0 : need / n};
+  }
+  // Uang yang disisihkan tetap tersimpan sesudah bulan target, jadi tidak pernah kembali ke saldo.
+  function goalCheck(open, rows){
+    var per = 0, first = null, worst = null;
+    open.forEach(function(x){ per += x.per; });
+    rows.forEach(function(r, k){
+      var aside = 0, lack;
+      open.forEach(function(x){ aside += x.need * Math.min(k + 1, x.n) / x.n; });
+      lack = Math.round(aside - r.bal);
+      if (lack <= 0) return;
+      if (!first) first = {label: r.label, v: lack};
+      if (!worst || lack > worst.v) worst = {label: r.label, v: lack};
+    });
+    return {per: per, first: first, worst: worst};
+  }
+  function renderGoals(rows, minus){
+    var first = startNo(S.fc.start), open = [], past = false, sum = $('goalSum'), h = '';
+    S.fc.goals.forEach(function(g){
+      var x = goalInfo(g, first), el = $('goal-note-' + g.id);
+      if (x.state === 'open') open.push(x);
+      if (x.state === 'past') past = true;
+      if (!el) return;
+      el.className = 'goal-note' + (x.state === 'done' ? ' ok' : x.state === 'past' ? ' warn' : '');
+      el.innerHTML = x.state === 'empty' ? 'Isi jumlah target untuk melihat hitungannya.' :
+        x.state === 'done' ? '✓ Sudah tercapai, tidak perlu menyisihkan lagi.' :
+        x.state === 'past' ? '⚠ ' + ymText(g.due) + ' sudah lewat karena forecast mulai ' + rows[0].label + ', jadi target ini tidak ikut dihitung. Pilih bulan lain kalau masih ingin dikejar.' :
+        'Sisihkan <b>' + money(x.per) + '</b> per bulan selama ' + x.n + ' bulan' + (g.saved ? ' untuk sisa ' + money(x.need) : '') + '.';
+    });
+    if (open.length){
+      var c = goalCheck(open, rows), last = rows[rows.length - 1];
+      h = '<p class="tot"><span>Total disisihkan per bulan, mulai ' + rows[0].label + '</span><b>' + money(c.per) + '</b></p>' +
+        '<div class="io-status ' + (minus || c.first ? 'err' : 'ok') + '"><span>' +
+        (minus ? '⚠ Tanpa target pun saldo sudah minus mulai akhir ' + minus.label + '. Rapikan dulu pemasukan dan pengeluaran, baru hitung target tabungan.' :
+        c.first ? '⚠ Uangnya belum cukup untuk semua target. Mulai kurang di akhir ' + c.first.label + ', sebesar ' + money(c.first.v) + '.' +
+          (c.worst.v > c.first.v ? ' Paling besar kurang ' + money(c.worst.v) + ' di akhir ' + c.worst.label + '.' : '') :
+        '✓ ' + (past ? 'Target yang ikut dihitung' : 'Semua target') + ' terjangkau. Setelah disisihkan, saldo tidak pernah minus sampai akhir ' + last.label + '.') +
+        (minus || c.first ? (S.income ? '' : ' Pemasukan bulanan belum diisi di kalkulator.') : '') + '</span></div>' +
+        (open.some(function(x){ return x.n > FC_MONTHS; }) ? '<p class="sub">Target yang lebih lama dari ' + FC_MONTHS + ' bulan baru diperiksa untuk ' + FC_MONTHS + ' bulan forecast ini saja.</p>' : '');
+    }
+    // Hanya ditulis kalau berubah, supaya pembaca layar tidak mengulang kalimat yang sama.
+    if (sum.dataset.h !== h){ sum.dataset.h = h; sum.innerHTML = h; }
+    sum.hidden = !h;
+  }
+  // Pengeluaran kebutuhan yang menyala saja: biaya tahunan dirata-rata, tanpa kenaikan harga dan dana tak terduga.
+  function renderFund(){
+    var need = 0, bal = S.fc.balance, miss = [], m;
+    S.items.forEach(function(it){ if (isOn(it) && catOf(it.cat).type === 'need') need += monthly(it); });
+    if (!bal) miss.push('Saldo awal di Pengaturan forecast');
+    if (!need) miss.push('pengeluaran kebutuhan (misalnya makan atau tagihan) di tab Kalkulator');
+    if (miss.length){ $('fundOut').innerHTML = '<p class="empty">Isi ' + miss.join(' dan ') + ' untuk melihat hitungannya.</p>'; return; }
+    m = Math.round(bal / need * 10) / 10;
+    $('fundOut').innerHTML = '<p class="fund-v">' + (m < .1 ? 'Cukup untuk kurang dari 0,1 bulan' : m > FUND_MAX_MONTHS ? 'Cukup untuk lebih dari ' + FUND_MAX_MONTHS / 12 + ' tahun' :
+      'Cukup untuk ' + m.toLocaleString('id-ID') + ' bulan') + '</p>' +
+      '<p class="sub">Saldo awal ' + money(bal) + ' dibagi pengeluaran kebutuhan ' + money(need) + ' per bulan. Pengeluaran keinginan seperti hiburan tidak dihitung. Sebagai gambaran, patokan yang umum dipakai adalah 3–6 bulan.</p>';
   }
 
   var fcRows = [], fcGeo = null;
@@ -2337,6 +2472,8 @@ document.addEventListener('DOMContentLoaded', function(){
     $('fcFoot').textContent = 'Angka adalah perkiraan. Setiap bulan dihitung ' + S.days + ' hari sesuai pengaturan kalkulator' +
       (S.buffer ? ', dan pengeluaran sudah termasuk dana tak terduga ' + S.buffer + '% (tidak berlaku untuk transaksi tidak rutin).' : '.');
     drawFc(rows, low, last);
+    renderGoals(rows, minus);
+    renderFund();
   }
 
   function niceStep(span){
@@ -2443,6 +2580,40 @@ document.addEventListener('DOMContentLoaded', function(){
     S.fc.events.push({id: nid(), name: '', amount: 0, kind: 'out', month: fcWindow()[0].m});
     renderFcLists(); touched();
     $('fcEvents').lastChild.querySelector('.ev-name').focus();
+  });
+
+  function findGoal(el){ var b = el.closest('.goal'); return b && S.fc.goals.filter(function(x){ return x.id === b.dataset.id; })[0]; }
+  function focusGoal(i){ $('goalList').children[i].querySelector('.ev-name').focus(); }
+  $('goalMax').textContent = GOAL_MAX;
+  $('goalList').addEventListener('input', function(e){
+    var g = findGoal(e.target), k = e.target.dataset.k; if (!g || !k) return;
+    g[k] = k === 'name' ? e.target.value : readMoney(e.target, e);
+    touched();
+  });
+  $('goalList').addEventListener('cschange', function(e){
+    var g = findGoal(e.target); if (!g) return;
+    g.due = e.detail; touched();
+  });
+  $('goalList').addEventListener('focusout', function(e){ if (e.target.closest('.money')) tidyMoney(e.target); });
+  $('goalList').addEventListener('click', function(e){
+    var g = e.target.closest('.del') && findGoal(e.target); if (!g) return;
+    var i = S.fc.goals.indexOf(g), st = $('goalStatus');
+    S.fc.goals.splice(i, 1); renderGoalList(); touched();
+    if (!g.name && !g.amount && !g.saved){ $('goalAdd').focus(); return; }
+    goalUndo = {g: g, i: i};
+    st.innerHTML = '<span></span><button class="btn ghost" type="button">Urungkan</button>';
+    st.firstChild.textContent = '"' + (g.name || 'Target tanpa nama') + '" dihapus.';
+    st.hidden = false; st.lastChild.focus();
+  });
+  $('goalStatus').addEventListener('click', function(e){
+    if (e.target.tagName !== 'BUTTON' || !goalUndo) return;
+    var u = goalUndo;
+    S.fc.goals.splice(u.i, 0, u.g); renderGoalList(); touched(); focusGoal(u.i);
+  });
+  $('goalAdd').addEventListener('click', function(){
+    if (S.fc.goals.length >= GOAL_MAX) return;
+    S.fc.goals.push({id: nid(), name: '', amount: 0, saved: 0, due: goalDefDue(S.fc.start)});
+    renderGoalList(); touched(); focusGoal(S.fc.goals.length - 1);
   });
 
   // ---------- Perpindahan tab ----------
