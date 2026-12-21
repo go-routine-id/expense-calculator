@@ -2348,6 +2348,9 @@ document.addEventListener('DOMContentLoaded', function(){
     x.asOf = ymId(now);
     return x;
   }
+  // Begitu ada utang di forecast, baris "Cicilan & utang" di kalkulator dianggap cicilan yang sama
+  // dan tidak dipakai lagi di forecast maupun dana darurat. Kalkulator sendiri tetap menghitungnya.
+  function fcSkip(it){ return S.fc.debts.length > 0 && it.cat === FC_FIXED_CAT; }
   // Selisih bulan antara asOf dan bulan pertama forecast (bisa mulai bulan depan).
   function debtOff(x){ return Math.max(0, startNo(S.fc.start) - ymNo(x.asOf)); }
   function goalDefDue(start){ return ymId(startNo(start) + FC_MONTHS - 1); }
@@ -2373,7 +2376,7 @@ document.addEventListener('DOMContentLoaded', function(){
     return fcWindow().map(function(w, k){
       var up = Math.pow(1 + S.fc.infl / 100, k / 12), base = 0, inc = S.income || 0, notes = [];
       S.items.forEach(function(it){
-        if (!isOn(it)) return;
+        if (!isOn(it) || fcSkip(it)) return;
         var due = it.freq === 'tahun' && monthNo(it.due), v = due ? (due === w.m ? it.amount || 0 : 0) : monthly(it);
         if (!v) return;
         base += v * (it.cat === FC_FIXED_CAT ? 1 : up);
@@ -2504,7 +2507,7 @@ document.addEventListener('DOMContentLoaded', function(){
   // Pengeluaran kebutuhan yang menyala saja: biaya tahunan dirata-rata, tanpa kenaikan harga dan dana tak terduga.
   function renderFund(){
     var need = 0, bal = S.fc.balance, miss = [], m, debt = 0;
-    S.items.forEach(function(it){ if (isOn(it) && catOf(it.cat).type === 'need') need += monthly(it); });
+    S.items.forEach(function(it){ if (isOn(it) && !fcSkip(it) && catOf(it.cat).type === 'need') need += monthly(it); });
     // Cicilan tetap harus dibayar walau pemasukan berhenti, jadi ikut dihitung sebagai kebutuhan.
     // Tambahan cicilan tidak dihitung: saat darurat, itulah yang pertama dihentikan.
     S.fc.debts.forEach(function(x){ debt += debtPlan(x, false).pays[debtOff(x)] || 0; });
@@ -2598,9 +2601,9 @@ document.addEventListener('DOMContentLoaded', function(){
           (flatLeft ? ' Sisa bayar utang berbunga flat ' + money(flatLeft) + '.' : '') + '</p>' : '');
     }
     // Pengeluaran berkategori "Cicilan & utang" di kalkulator bisa jadi cicilan yang sama.
-    dup = S.fc.debts.length ? S.items.filter(function(it){ return isOn(it) && it.cat === FC_FIXED_CAT && it.amount; }) : [];
-    if (dup.length) h += '<div class="io-status"><span>Di tab Kalkulator ada pengeluaran kategori “Cicilan &amp; utang”: ' +
-      esc(dup.map(function(it){ return it.name || '(tanpa nama)'; }).join(', ')) + '. Kalau itu cicilan yang sama dengan yang diisi di sini, matikan barisnya supaya tidak terhitung dua kali.</span></div>';
+    dup = S.items.filter(function(it){ return isOn(it) && fcSkip(it) && it.amount; });
+    if (dup.length) h += '<div class="io-status"><span>Supaya tidak terhitung dua kali, pengeluaran kategori “Cicilan &amp; utang” di tab Kalkulator (' +
+      esc(dup.map(function(it){ return it.name || '(tanpa nama)'; }).join(', ')) + ') tidak dipakai di forecast. Tab Kalkulator tetap menghitungnya. Kalau ada cicilan di situ yang belum diisi di sini, tambahkan sebagai utang.</span></div>';
     if (sum.dataset.h !== h){ sum.dataset.h = h; sum.innerHTML = h; }
     sum.hidden = !h;
   }
