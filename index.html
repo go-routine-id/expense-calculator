@@ -2327,7 +2327,7 @@ document.addEventListener('DOMContentLoaded', function(){
       debts: (Array.isArray(o.debts) ? o.debts : []).filter(function(x){ return x && typeof x === 'object'; }).slice(0, DEBT_MAX).map(function(x){
         return {id: nid(), name: String(x.name == null ? '' : x.name).slice(0, 120), principal: cleanMoney(x.principal),
                 rate: parseRate(x.rate), method: x.method === 'flat' ? 'flat' : 'eff', pay: cleanMoney(x.pay), extra: cleanMoney(x.extra),
-                left: clampInt(x.left, 0, DEBT_CAP_MONTHS, 0), asOf: ymOk(x.asOf) ? x.asOf : ymId(startNo('')),
+                left: clampInt(x.left, 0, DEBT_CAP_MONTHS, 0), asOf: ymOk(x.asOf) && ymNo(x.asOf) <= startNo('') ? x.asOf : ymId(startNo('')), // bulan depan (jam perangkat salah) = bulan ini
                 // Catatan "angka diperbarui" tetap ada saat data dibersihkan ulang (impor membersihkan dua kali).
                 moved: x.moved && typeof x.moved === 'object' && ymOk(x.moved.from) ? {n: clampInt(x.moved.n, 1, DEBT_CAP_MONTHS, 1), from: x.moved.from} : undefined};
       }).map(debtCatchUp)
@@ -2351,7 +2351,8 @@ document.addEventListener('DOMContentLoaded', function(){
   }
   // Begitu ada utang di forecast, baris "Cicilan & utang" di kalkulator dianggap cicilan yang sama
   // dan tidak dipakai lagi di forecast maupun dana darurat. Kalkulator sendiri tetap menghitungnya.
-  function fcSkip(it){ return it.cat === FC_FIXED_CAT && S.fc.debts.some(function(x){ return !debtEmpty(x); }); }
+  // Utang yang menurut hitungan sudah lunas tetap dihitung, supaya cicilannya tidak muncul lagi lewat baris kalkulator.
+  function fcSkip(it){ return it.cat === FC_FIXED_CAT && S.fc.debts.some(function(x){ return !debtEmpty(x) || (x.pay && x.moved); }); }
   // Selisih bulan antara asOf dan bulan pertama forecast. Positif: forecast mulai sesudahnya, cicilan
   // yang lewat dianggap sudah dibayar. Negatif: forecast mulai lebih dulu, bulan sebelum asOf tanpa cicilan.
   function debtOff(x){ return startNo(S.fc.start) - ymNo(x.asOf); }
@@ -2392,7 +2393,8 @@ document.addEventListener('DOMContentLoaded', function(){
       });
       // Cicilan apa adanya: tidak ikut kenaikan harga dan dana tak terduga.
       plans.forEach(function(p, j){
-        var v = p.pays[k + p.off];
+        // Bulan sebelum angka utang diisi: dianggap membayar cicilan yang sama seperti sekarang.
+        var v = k + p.off < 0 ? p.pays[0] : p.pays[k + p.off];
         if (!v) return;
         out += v;
         if (p.state === 'ok' && p.months === k + p.off + 1) notes.push((S.fc.debts[j].name || 'Utang tanpa nama') + ' lunas');
@@ -2742,12 +2744,25 @@ document.addEventListener('DOMContentLoaded', function(){
   });
 
   // Angka yang baru diubah berlaku mulai bulan ini.
+  // Halaman yang dibiarkan terbuka melewati pergantian bulan: majukan dulu angkanya sebelum diubah,
+  // dan tampilkan hasilnya di kolom lain (kolom yang sedang diketik dibiarkan).
+  function debtSync(x, typing){
+    var was = x.asOf;
+    debtCatchUp(x);
+    if (x.asOf === was) return;
+    var row = $('debtList').querySelector('.goal[data-id="' + x.id + '"]');
+    [['principal', x.principal ? fmt.format(x.principal) : ''], ['left', x.left || '']].forEach(function(f){
+      var el = row && row.querySelector('[data-k="' + f[0] + '"]');
+      if (el && el !== typing) el.value = f[1];
+    });
+  }
   function debtFresh(x){ x.asOf = ymId(startNo('')); delete x.moved; }
   function findDebt(el){ var b = el.closest('.goal'); return b && S.fc.debts.filter(function(x){ return x.id === b.dataset.id; })[0]; }
   function focusDebt(i){ $('debtList').children[i].querySelector('.ev-name').focus(); }
   $('debtMax').textContent = DEBT_MAX;
   $('debtList').addEventListener('input', function(e){
     var x = findDebt(e.target), k = e.target.dataset.k; if (!x || !k) return;
+    if (k !== 'name') debtSync(x, e.target);
     x[k] = k === 'name' ? e.target.value : k === 'rate' ? parseRate(e.target.value) :
       k === 'left' ? Math.min(DEBT_CAP_MONTHS, digits(e.target.value)) : readMoney(e.target, e);
     if (k !== 'name') debtFresh(x);
@@ -2756,6 +2771,7 @@ document.addEventListener('DOMContentLoaded', function(){
   $('debtList').addEventListener('cschange', function(e){
     var x = findDebt(e.target); if (!x) return;
     // Isian berganti sesuai metode, jadi daftarnya digambar ulang lalu fokus dikembalikan ke dropdown.
+    debtSync(x, null);
     x.method = e.detail === 'flat' ? 'flat' : 'eff'; debtFresh(x); renderDebtList(); touched();
     $('cs-dmeth-' + x.id).focus();
   });
