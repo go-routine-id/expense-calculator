@@ -24,7 +24,7 @@
    --warn (DO 2019 tidak punya warna peringatan yang terbaca), dan seluruh mode gelap. */
 :root{
   --bg:#F3F5F9; --surface:#FFFFFF; --surface-2:#F9FAFC; --line:rgba(3,27,78,.13);
-  --ink:#031B4E; --muted:#4A5877; --accent:#0058D6; --accent-hover:#004AB8; --accent-soft:#E1EDFF;
+  --alt-line:#0A8F6A; --ink:#031B4E; --muted:#4A5877; --accent:#0058D6; --accent-hover:#004AB8; --accent-soft:#E1EDFF;
   --want:#006663; --want-soft:#E0F8F7; --buf:#99A1B3; --good:#0A6B3B; --good-soft:#ECFBF4;
   --warn:#855000; --warn-soft:#FFF6E6; --crit:#C01414; --crit-soft:#FDF3F6;
   --on-accent:#FFFFFF; --shadow:3,27,78;
@@ -43,7 +43,7 @@
    Pilihan disimpan di localStorage dan dipasang di <head> sebelum render supaya tidak berkedip. */
 :root[data-theme="dark"]{
   --bg:#010E28; --surface:#0A1F44; --surface-2:#0F2852; --line:rgba(255,255,255,.13);
-  --ink:#E8EDF7; --muted:#A9B2C6; --accent:#6BA6FF; --accent-hover:#8ABAFF; --accent-soft:#0F3170;
+  --alt-line:#2EAF7D; --ink:#E8EDF7; --muted:#A9B2C6; --accent:#6BA6FF; --accent-hover:#8ABAFF; --accent-soft:#0F3170;
   --want:#35D3CF; --want-soft:#0B3540; --buf:#5B6987; --good:#3DDC84; --good-soft:#0E2E2A;
   --warn:#F5B547; --warn-soft:#33260A; --crit:#FF8F8F; --crit-soft:#3A1420;
   --on-accent:#010E28; --shadow:0,0,0;
@@ -573,6 +573,13 @@ html[data-view="fc"] .mbar{display:none}
 .fc-tip div{display:flex;justify-content:space-between;gap:16px;color:var(--muted)}
 .fc-tip div span:last-child{color:var(--ink);font-weight:600}
 .fc-scroll{overflow-x:auto}
+.alt-on{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600}
+.alt-box{display:flex;flex-direction:column;gap:12px}
+.alt-chg{display:grid;grid-template-columns:minmax(96px,120px) minmax(0,1fr);gap:8px}
+@media (max-width:400px){.alt-chg{grid-template-columns:minmax(0,1fr)}}
+.fc-legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--muted)}
+.fc-legend span{display:inline-flex;align-items:center;gap:8px}
+.fc-legend svg{width:26px;height:8px;flex:none}
 .fc table{width:100%;border-collapse:separate;border-spacing:0;font-size:13.5px}
 .fc th,.fc td{padding:8px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line);vertical-align:top}
 .fc thead th{font-size:12px;font-weight:600;color:var(--muted)}
@@ -787,6 +794,22 @@ document.addEventListener('DOMContentLoaded', function(){
         <div class="io-status" id="goalStatus" role="status" aria-live="polite" hidden></div>
         <div class="goal-sum" id="goalSum" role="status"></div>
       </section>
+      <section class="section">
+        <div>
+          <h2>Skenario pembanding</h2>
+          <p class="sub">Coba “bagaimana kalau”, misalnya pindah kos atau naik gaji, tanpa mengubah rencana sekarang. Skenario B memakai semua angka di atas, ditambah perubahan di bawah ini.</p>
+        </div>
+        <div class="alt-on"><label class="tgl"><input type="checkbox" id="altOn"><span class="tgl-tr" aria-hidden="true"></span></label><label for="altOn">Bandingkan dengan skenario B</label></div>
+        <div class="alt-box" id="altBox" hidden>
+          <div class="field"><label for="altName">Nama skenario</label><input type="text" id="altName" maxlength="60" autocomplete="off" placeholder="Mis. pindah kos"></div>
+          <div class="field"><label for="altInc">Pemasukan per bulan</label><div class="alt-chg"><div id="altIncDir"></div><div class="money"><span>Rp</span><input type="text" id="altInc" inputmode="numeric" autocomplete="off" placeholder="0"></div></div></div>
+          <div class="field"><label for="altOut">Pengeluaran per bulan</label><div class="alt-chg"><div id="altOutDir"></div><div class="money"><span>Rp</span><input type="text" id="altOut" inputmode="numeric" autocomplete="off" placeholder="0"></div></div></div>
+          <div class="field"><label for="cs-afrom-alt">Mulai berlaku</label><div id="altFrom"></div></div>
+          <p class="sub">Perubahan per bulan tidak ikut kenaikan harga dan dana tak terduga. Transaksi sekali jalan khusus skenario B, misalnya biaya pindahan:</p>
+          <div class="fc-list" id="altEvents"></div>
+          <div class="actions"><button class="btn" id="altAdd" type="button">+ Tambah transaksi B</button></div>
+        </div>
+      </section>
     </div>
 
     <div class="panel">
@@ -794,7 +817,9 @@ document.addEventListener('DOMContentLoaded', function(){
       <section class="section" style="border-top:1px solid var(--line)">
         <div class="io-status" id="fcNote" role="status"></div>
         <h2>Saldo di akhir tiap bulan</h2>
+        <div class="fc-legend" id="fcLegend" hidden></div>
         <div class="fc-chart" id="fcChart"></div>
+        <div class="io-status" id="altNote" role="status" hidden></div>
       </section>
       <section class="section">
         <div>
@@ -1004,6 +1029,7 @@ document.addEventListener('DOMContentLoaded', function(){
   var GOAL_MAX = 5, GOAL_MONTHS = 36;  // jumlah target tabungan, dan pilihan bulan targetnya
   var DEBT_MAX = 10, DEBT_CAP_MONTHS = 600; // jumlah utang, dan batas simulasi (50 tahun)
   var DEBT_ROUND = 0.01;                    // sisa di bawah 1% cicilan ikut dilunasi di bulan itu (cicilan yang dibulatkan ke bawah)
+  var ALT_MAX_EVENTS = 20, ALT_NAME_MAX = 60; // skenario pembanding: transaksi sekali jalan dan panjang nama
   var FUND_MAX_MONTHS = 120;           // dana darurat di atas ini cukup ditulis "lebih dari 10 tahun"
   function blank(){ return {income:0, days:DEF_DAYS, workdays:22, buffer:10, items:[{id:nid(), name:'', amount:0, freq:'hari', cat:'makan', on:true}]}; }
 
@@ -1921,6 +1947,10 @@ document.addEventListener('DOMContentLoaded', function(){
     // Utang juga di kunci sendiri ("u"; "d" sudah dipakai jumlah hari). Metode: 1 = flat, 0 = efektif.
     // Elemen ke-7 = sisa kali bayar (flat), ke-8 = bulan saat angkanya diisi.
     if (S.fc.debts.length) o.u = S.fc.debts.map(function(x){ return [x.name, x.principal, x.rate, x.method === 'flat' ? 1 : 0, x.pay, x.extra, x.left, x.asOf]; });
+    // Skenario B di kunci "x": [nyala, nama, ±pemasukan, ±pengeluaran, bulan mulai, transaksi].
+    var a = S.fc.alt;
+    if (altUsed(a)) o.x = [a.on ? 1 : 0, a.name, a.incDown ? -a.inc : a.inc, a.outDown ? -a.out : a.out, a.from,
+      a.events.map(function(x){ return [x.name, x.amount, x.kind === 'in' ? 1 : 0, x.month]; })];
     return o;
   }
 
@@ -1939,7 +1969,12 @@ document.addEventListener('DOMContentLoaded', function(){
         return {name: x[0], amount: x[1], saved: x[2], due: x[3]};
       }), debts: (Array.isArray(o.u) ? o.u : []).filter(Array.isArray).map(function(x){
         return {name: x[0], principal: x[1], rate: x[2], method: x[3] === 1 ? 'flat' : 'eff', pay: x[4], extra: x[5], left: x[6], asOf: x[7]};
-      })},
+      }), alt: (function(x){
+        if (!Array.isArray(x)) return null;
+        var inc = Number(x[2]) || 0, out = Number(x[3]) || 0;
+        return {on: x[0] === 1, name: x[1], inc: Math.abs(inc), incDown: inc < 0, out: Math.abs(out), outDown: out < 0, from: x[4],
+          events: (Array.isArray(x[5]) ? x[5] : []).filter(Array.isArray).map(function(e){ return {name: e[0], amount: e[1], kind: e[2] === 1 ? 'in' : 'out', month: e[3]}; })};
+      })(o.x)},
       income: o.i, days: o.d, workdays: o.w, buffer: o.b,
       items: o.t.map(function(row){
         var r = Array.isArray(row) ? row : [];
@@ -2213,6 +2248,11 @@ document.addEventListener('DOMContentLoaded', function(){
         h += '<div class="row"><span class="k">' + esc(g.name || '(tanpa nama)') + ' · sampai ' + ymText(g.due) +
              (g.saved ? ' · terkumpul ' + rp(g.saved) : '') + '</span><b>' + rp(g.amount) + '</b></div>';
       });
+      if (altUsed(next.fc.alt)){
+        var a = next.fc.alt, chg = function(v, down){ return v ? (down ? 'turun ' : 'naik ') + rp(v) : 'tetap'; };
+        h += '<div class="hd">Skenario pembanding' + (a.on ? '' : ' (tidak ditampilkan)') + '</div>' +
+          '<div class="row"><span class="k">' + esc(a.name || 'Skenario B') + ' · pemasukan ' + chg(a.inc, a.incDown) + ' · pengeluaran ' + chg(a.out, a.outDown) + ' per bulan</span><b>' + a.events.length + ' transaksi</b></div>';
+      }
       if (next.fc.debts.length) h += '<div class="hd">Utang &amp; cicilan</div>';
       next.fc.debts.forEach(function(x){
         h += x.method === 'flat' ?
@@ -2354,9 +2394,23 @@ document.addEventListener('DOMContentLoaded', function(){
                 left: clampInt(x.left, 0, DEBT_CAP_MONTHS, 0), asOf: ymOk(x.asOf) && ymNo(x.asOf) <= startNo('') ? x.asOf : ymId(startNo('')), // bulan depan (jam perangkat salah) = bulan ini
                 // Catatan "angka diperbarui" tetap ada saat data dibersihkan ulang (impor membersihkan dua kali).
                 moved: x.moved && typeof x.moved === 'object' && ymOk(x.moved.from) ? {n: clampInt(x.moved.n, 1, DEBT_CAP_MONTHS, 1), from: x.moved.from} : undefined};
-      }).map(debtCatchUp)
+      }).map(debtCatchUp),
+      alt: cleanAlt(o.alt)
     };
   }
+  // Skenario B: perubahan pemasukan/pengeluaran per bulan mulai bulan "from" (1-12, seperti transaksi
+  // tidak rutin), ditambah transaksi sekali jalan miliknya sendiri. Rencana utama tidak berubah.
+  function cleanAlt(o){
+    o = o && typeof o === 'object' ? o : {};
+    return {on: o.on === true, name: String(o.name == null ? '' : o.name).slice(0, ALT_NAME_MAX),
+      inc: cleanMoney(o.inc), incDown: o.incDown === true, out: cleanMoney(o.out), outDown: o.outDown === true,
+      from: monthNo(o.from) || 0, // 0 = bulan pertama forecast
+      events: (Array.isArray(o.events) ? o.events : []).filter(function(x){ return x && typeof x === 'object'; }).slice(0, ALT_MAX_EVENTS).map(function(x){
+        return {id: nid(), name: String(x.name == null ? '' : x.name).slice(0, 120), amount: cleanMoney(x.amount),
+                kind: x.kind === 'in' ? 'in' : 'out', month: monthNo(x.month) || 1};
+      })};
+  }
+  function altUsed(a){ return !!(a.on || a.name || a.inc || a.out || a.from || a.events.length); }
   // Angka utang berlaku untuk bulan saat diisi (asOf). Kalau halaman dibuka di bulan berikutnya,
   // cicilan bulan-bulan yang sudah lewat dianggap sudah dibayar, supaya tanggal lunas tidak terus mundur.
   function debtCatchUp(x){
@@ -2381,12 +2435,14 @@ document.addEventListener('DOMContentLoaded', function(){
   // yang lewat dianggap sudah dibayar. Negatif: forecast mulai lebih dulu, bulan sebelum asOf tanpa cicilan.
   function debtOff(x){ return startNo(S.fc.start) - ymNo(x.asOf); }
   function goalDefDue(start){ return ymId(startNo(start) + FC_MONTHS - 1); }
-  function hasFc(f){ return !!(f.start || f.balance || f.infl || f.events.length || f.goals.length || f.debts.length); }
+  function hasFc(f){ return !!(f.start || f.balance || f.infl || f.events.length || f.goals.length || f.debts.length || altUsed(f.alt)); }
   function fcData(){
     var f = S.fc, d = {start: f.start, balance: f.balance, infl: f.infl, events: f.events.map(function(x){
       return {name: x.name, amount: x.amount, kind: x.kind, month: x.month}; })};
     if (f.goals.length) d.goals = f.goals.map(function(g){ return {name: g.name, amount: g.amount, saved: g.saved, due: g.due}; });
     if (f.debts.length) d.debts = f.debts.map(function(x){ return {name: x.name, principal: x.principal, rate: x.rate, method: x.method, pay: x.pay, extra: x.extra, left: x.left, asOf: x.asOf}; });
+    if (altUsed(f.alt)){ var a = f.alt; d.alt = {on: a.on, name: a.name, inc: a.inc, incDown: a.incDown, out: a.out, outDown: a.outDown, from: a.from,
+      events: a.events.map(function(x){ return {name: x.name, amount: x.amount, kind: x.kind, month: x.month}; })}; }
     return d;
   }
 
@@ -2428,6 +2484,21 @@ document.addEventListener('DOMContentLoaded', function(){
     });
   }
 
+  // Skenario B = baris rencana utama + perubahan per bulan mulai bulan "from" + transaksi B.
+  // Pemasukan dan pengeluaran tidak pernah di bawah nol, walau penurunannya lebih besar.
+  function forecastAlt(rows){
+    var a = S.fc.alt, win = fcWindow(), bal = S.fc.balance, k0 = 0;
+    win.forEach(function(w, k){ if (a.from && w.m === a.from) k0 = k; });
+    return rows.map(function(r, k){
+      var inc = r.inc, out = r.out;
+      if (k >= k0){ inc += a.incDown ? -a.inc : a.inc; out += a.outDown ? -a.out : a.out; }
+      a.events.forEach(function(ev){ if (ev.month === win[k].m && ev.amount){ if (ev.kind === 'in') inc += ev.amount; else out += ev.amount; } });
+      inc = Math.max(0, inc); out = Math.max(0, out); bal += inc - out;
+      return {label: r.label, short: r.short, inc: inc, out: out, net: inc - out, bal: bal};
+    });
+  }
+  function altLabel(){ return S.fc.alt.name || 'Skenario B'; }
+
   function money(n){ return '<span class="priv' + (Math.round(n) < 0 ? ' neg' : '') + '">' + rp(n) + '</span>'; }
 
   // Isian: hanya digambar ulang saat halaman dibuka, data diganti, atau barisnya berubah,
@@ -2450,6 +2521,7 @@ document.addEventListener('DOMContentLoaded', function(){
     $('fcAdd').disabled = S.fc.events.length >= FC_MAX_EVENTS;
     renderDebtList();
     renderGoalList();
+    renderAltFields(months);
   }
   function renderGoalList(){
     var first = startNo(S.fc.start), months = [], k, id;
@@ -2470,6 +2542,24 @@ document.addEventListener('DOMContentLoaded', function(){
         '<p class="goal-note" id="goal-note-' + g.id + '"></p></div>';
     }).join('');
     $('goalAdd').disabled = S.fc.goals.length >= GOAL_MAX;
+  }
+  function renderAltFields(months){
+    var a = S.fc.alt, dirs = [{id: 'up', label: 'Naik'}, {id: 'down', label: 'Turun'}];
+    $('altOn').checked = a.on; $('altBox').hidden = !a.on;
+    $('altName').value = a.name;
+    $('altInc').value = a.inc ? fmt.format(a.inc) : ''; $('altOut').value = a.out ? fmt.format(a.out) : '';
+    $('altIncDir').innerHTML = cselect('aincd', 'alt', dirs, a.incDown ? 'down' : 'up', 'Pemasukan naik atau turun');
+    $('altOutDir').innerHTML = cselect('aoutd', 'alt', dirs, a.outDown ? 'down' : 'up', 'Pengeluaran naik atau turun');
+    $('altFrom').innerHTML = cselect('afrom', 'alt', [{id: '0', label: 'Bulan pertama forecast'}].concat(months), String(a.from), 'Mulai berlaku');
+    $('altEvents').innerHTML = a.events.map(function(ev){
+      return '<div class="ev" data-id="' + ev.id + '">' +
+        '<input type="text" class="ev-name" data-k="name" maxlength="120" placeholder="Nama, mis. biaya pindahan" aria-label="Nama transaksi B" value="' + esc(ev.name) + '">' +
+        '<button type="button" class="del" aria-label="Hapus ' + esc(ev.name || 'transaksi ini') + '">×</button>' +
+        '<div class="money"><span>Rp</span><input type="text" data-k="amount" inputmode="numeric" autocomplete="off" aria-label="Nominal" placeholder="0" value="' + (ev.amount ? fmt.format(ev.amount) : '') + '"></div>' +
+        cselect('akind', ev.id, [{id: 'out', label: 'Keluar'}, {id: 'in', label: 'Masuk'}], ev.kind, 'Jenis') +
+        '<div class="ev-m">' + cselect('amonth', ev.id, months, String(ev.month), 'Bulan') + '</div></div>';
+    }).join('');
+    $('altAdd').disabled = a.events.length >= ALT_MAX_EVENTS;
   }
   function syncForecast(){
     var d = new Date(), list = [], k, m;
@@ -2637,10 +2727,11 @@ document.addEventListener('DOMContentLoaded', function(){
     sum.hidden = !h;
   }
 
-  var fcRows = [], fcGeo = null;
+  var fcRows = [], fcGeo = null, fcAlt = null;
   function renderForecast(){
     if ($('fcView').hidden) return;
     var rows = fcRows = forecast(), last = rows[rows.length - 1], low = rows[0], minus = null, tIn = 0, tOut = 0;
+    var alt = fcAlt = S.fc.alt.on ? forecastAlt(rows) : null;
     rows.forEach(function(r){ if (r.bal < low.bal) low = r; if (!minus && Math.round(r.bal) < 0) minus = r; tIn += r.inc; tOut += r.out; });
     var tile = function(k, v, s){ return '<div><span class="k">' + k + '</span><span class="v">' + money(v) + '</span><span class="s">' + s + '</span></div>'; };
     $('fcTiles').innerHTML = tile('Saldo akhir', last.bal, 'akhir ' + last.label) + tile('Saldo terendah', low.bal, 'akhir ' + low.label) +
@@ -2650,27 +2741,43 @@ document.addEventListener('DOMContentLoaded', function(){
     note.innerHTML = '<span>' + (empty ? 'Belum ada data. Isi pemasukan dan pengeluaran di tab Kalkulator, atau saldo awal di halaman ini.' :
       minus ? '⚠ Saldo minus mulai akhir ' + minus.label + (low === minus ? ', sebesar ' + money(low.bal) : '. Titik terendah ' + money(low.bal) + ' di akhir ' + low.label) + '.' + (S.income ? '' : ' Pemasukan bulanan belum diisi di kalkulator.') :
       '✓ Saldo tidak pernah minus sampai akhir ' + last.label + '.') + '</span>';
-    $('fcTable').innerHTML = '<table><thead><tr><th scope="col">Bulan</th><th scope="col">Masuk</th><th scope="col">Keluar</th><th scope="col">Selisih</th><th scope="col">Saldo akhir</th></tr></thead><tbody>' +
-      rows.map(function(r){ return '<tr><th scope="row">' + r.label + (r.notes.length ? '<small>' + esc(r.notes.join(', ')) + '</small>' : '') + '</th><td>' + money(r.inc) + '</td><td>' + money(r.out) + '</td><td>' + money(r.net) + '</td><td>' + money(r.bal) + '</td></tr>'; }).join('') +
-      '</tbody><tfoot><tr><th scope="row">Total</th><td>' + money(tIn) + '</td><td>' + money(tOut) + '</td><td>' + money(tIn - tOut) + '</td><td></td></tr></tfoot></table>';
+    $('fcTable').innerHTML = '<table><thead><tr><th scope="col">Bulan</th><th scope="col">Masuk</th><th scope="col">Keluar</th><th scope="col">Selisih</th><th scope="col">Saldo akhir</th>' +
+      (alt ? '<th scope="col">Saldo ' + esc(altLabel()) + '</th>' : '') + '</tr></thead><tbody>' +
+      rows.map(function(r, k){ return '<tr><th scope="row">' + r.label + (r.notes.length ? '<small>' + esc(r.notes.join(', ')) + '</small>' : '') + '</th><td>' + money(r.inc) + '</td><td>' + money(r.out) + '</td><td>' + money(r.net) + '</td><td>' + money(r.bal) + '</td>' +
+        (alt ? '<td>' + money(alt[k].bal) + '</td>' : '') + '</tr>'; }).join('') +
+      '</tbody><tfoot><tr><th scope="row">Total</th><td>' + money(tIn) + '</td><td>' + money(tOut) + '</td><td>' + money(tIn - tOut) + '</td><td></td>' + (alt ? '<td></td>' : '') + '</tr></tfoot></table>';
+    renderAltNote(rows, alt);
     $('fcFoot').textContent = 'Angka adalah perkiraan. Setiap bulan dihitung ' + S.days + ' hari sesuai pengaturan kalkulator' +
       (S.buffer ? ', dan pengeluaran sudah termasuk dana tak terduga ' + S.buffer + '% (tidak berlaku untuk transaksi tidak rutin' + (S.fc.debts.length ? ' dan cicilan utang' : '') + ').' : '.');
-    drawFc(rows, low, last);
+    drawFc(rows, low, last, alt);
     renderDebts();
     renderGoals(rows, minus);
     renderFund();
   }
 
+  function renderAltNote(rows, alt){
+    var note = $('altNote'), lg = $('fcLegend');
+    note.hidden = lg.hidden = !alt;
+    if (!alt) return;
+    var line = function(dash){ return '<svg viewBox="0 0 26 8" aria-hidden="true"><line x1="1" x2="25" y1="4" y2="4" stroke="var(' + (dash ? '--alt-line' : '--accent') + ')" stroke-width="2.5" stroke-linecap="round"' + (dash ? ' stroke-dasharray="5 4"' : '') + '/></svg>'; };
+    lg.innerHTML = '<span>' + line(false) + 'Rencana sekarang</span><span>' + line(true) + esc(altLabel()) + '</span>';
+    var last = rows.length - 1, d = alt[last].bal - rows[last].bal, minus = null, low = alt[0];
+    alt.forEach(function(r){ if (!minus && Math.round(r.bal) < 0) minus = r; if (r.bal < low.bal) low = r; });
+    note.className = 'io-status' + (minus ? ' err' : '');
+    note.innerHTML = '<span>' + esc(altLabel()) + ': saldo akhir ' + rows[last].label + ' ' + money(alt[last].bal) + ', ' +
+      (Math.round(d) === 0 ? 'sama dengan rencana sekarang.' : '<span class="priv">' + rp(Math.abs(d)) + '</span> ' + (d > 0 ? 'lebih tinggi' : 'lebih rendah') + ' dari rencana sekarang.') +
+      (minus ? ' ⚠ Saldo minus mulai akhir ' + minus.label + '.' : ' Saldo terendah ' + money(low.bal) + ' di akhir ' + low.label + '.') + '</span>';
+  }
   function niceStep(span){
     var p = Math.pow(10, Math.floor(Math.log(span) / Math.LN10)), f = span / p;
     return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
   }
   var fmtShort = new Intl.NumberFormat('id-ID', {notation: 'compact', maximumFractionDigits: 1});
-  function drawFc(rows, low, last){
+  function drawFc(rows, low, last, alt){
     var box = $('fcChart'), W = box.clientWidth, H = box.clientHeight;
     if (!W) return;
     var L = 66, R = W - 14, T = 12, B = H - 44; // ruang di bawah B: label "Terendah" lalu nama bulan
-    var lo = Math.min(0, low.bal), hi = Math.max.apply(null, [0].concat(rows.map(function(r){ return r.bal; })));
+    var all = rows.concat(alt || []), lo = Math.min.apply(null, [0].concat(all.map(function(r){ return r.bal; }))), hi = Math.max.apply(null, [0].concat(all.map(function(r){ return r.bal; })));
     if (hi - lo < 4) hi = lo + 4;
     var step = niceStep((hi - lo) / 4), t;
     lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step;
@@ -2688,9 +2795,12 @@ document.addEventListener('DOMContentLoaded', function(){
     var part = function(id, col){ return '<g clip-path="url(#' + id + ')"><path d="M' + X(0) + ' ' + y0 + 'L' + pts + 'L' + R + ' ' + y0 + 'Z" fill="var(' + col + ')" opacity=".1"/><path d="M' + pts + '" fill="none" stroke="var(' + col + ')" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g>'; };
     var dot = function(i){ return '<circle cx="' + X(i) + '" cy="' + Y(rows[i].bal) + '" r="4.5" fill="var(' + (rows[i].bal < 0 ? '--crit' : '--accent') + ')" stroke="var(--surface)" stroke-width="2"/>'; };
     var li = rows.indexOf(low), mark = li === rows.length - 1 ? '' : dot(li) + '<text x="' + X(li) + '" y="' + (Y(low.bal) + 18) + '" text-anchor="' + (li ? 'middle' : 'start') + '">Terendah</text>';
-    box.innerHTML = ys + '<svg tabindex="0" role="img" aria-label="Grafik garis saldo akhir bulan dari ' + rows[0].label + ' sampai ' + last.label + '. Angkanya ada di tabel rincian. Panah kiri dan kanan untuk melihat tiap bulan.">' +
+    box.innerHTML = ys + '<svg tabindex="0" role="img" aria-label="Grafik garis saldo akhir bulan dari ' + rows[0].label + ' sampai ' + last.label + (alt ? ', rencana sekarang dan ' + esc(altLabel()) + ' (garis putus-putus)' : '') + '. Angkanya ada di tabel rincian. Panah kiri dan kanan untuk melihat tiap bulan.">' +
       '<defs><clipPath id="fcPos"><rect x="0" y="0" width="' + W + '" height="' + y0 + '"/></clipPath><clipPath id="fcNeg"><rect x="0" y="' + y0 + '" width="' + W + '" height="' + (H - y0) + '"/></clipPath></defs>' +
-      grid + xs + part('fcPos', '--accent') + part('fcNeg', '--crit') + mark + dot(rows.length - 1) +
+      grid + xs + part('fcPos', '--accent') + part('fcNeg', '--crit') +
+      (alt ? '<path d="M' + alt.map(function(r, i){ return X(i).toFixed(1) + ' ' + Y(r.bal).toFixed(1); }).join('L') + '" fill="none" stroke="var(--alt-line)" stroke-width="2" stroke-dasharray="6 5" stroke-linejoin="round" stroke-linecap="round"/>' +
+        '<circle cx="' + X(alt.length - 1) + '" cy="' + Y(alt[alt.length - 1].bal) + '" r="4" fill="var(--alt-line)" stroke="var(--surface)" stroke-width="2"/>' : '') +
+      mark + dot(rows.length - 1) +
       '<g id="fcHover"></g></svg><div class="fc-tip" id="fcTip" role="status" hidden></div>';
     fcGeo = {W: W, L: L, R: R, T: T, B: B, X: X, dot: dot, i: -1};
   }
@@ -2701,7 +2811,8 @@ document.addEventListener('DOMContentLoaded', function(){
     if (!r){ tip.hidden = true; $('fcHover').innerHTML = ''; return; }
     var x = fcGeo.X(i), line = function(k, v){ return '<div><span>' + k + '</span><span>' + rp(v) + '</span></div>'; };
     $('fcHover').innerHTML = '<line x1="' + x + '" x2="' + x + '" y1="' + fcGeo.T + '" y2="' + fcGeo.B + '" stroke="var(--muted)" stroke-width="1"/>' + fcGeo.dot(i);
-    tip.innerHTML = '<b>' + r.label + '</b>' + line('Saldo akhir', r.bal) + line('Masuk', r.inc) + line('Keluar', r.out);
+    tip.innerHTML = '<b>' + r.label + '</b>' + line('Saldo akhir', r.bal) + line('Masuk', r.inc) + line('Keluar', r.out) +
+      (fcAlt ? line('Saldo ' + esc(altLabel()), fcAlt[i].bal) : '');
     tip.hidden = false;
     var w = tip.offsetWidth, left = x + 12 + w > fcGeo.W ? x - 12 - w : x + 12;
     tip.style.left = Math.max(0, Math.min(fcGeo.W - w, left)) + 'px';
@@ -2858,6 +2969,38 @@ document.addEventListener('DOMContentLoaded', function(){
     if (S.fc.goals.length >= GOAL_MAX) return;
     S.fc.goals.push({id: nid(), name: '', amount: 0, saved: 0, due: goalDefDue(S.fc.start)});
     renderGoalList(); touched(); focusGoal(S.fc.goals.length - 1);
+  });
+
+  // ---------- Skenario pembanding ----------
+  function findAltEv(el){ var b = el.closest('.ev'); return b && S.fc.alt.events.filter(function(x){ return x.id === b.dataset.id; })[0]; }
+  $('altOn').addEventListener('change', function(){ S.fc.alt.on = this.checked; $('altBox').hidden = !this.checked; touched(); });
+  $('altName').addEventListener('input', function(){ S.fc.alt.name = this.value.slice(0, ALT_NAME_MAX); touched(); });
+  ['inc', 'out'].forEach(function(k){
+    var el = $(k === 'inc' ? 'altInc' : 'altOut');
+    el.addEventListener('input', function(e){ S.fc.alt[k] = readMoney(el, e); touched(); });
+    el.addEventListener('blur', function(){ tidyMoney(el); });
+  });
+  $('altBox').addEventListener('cschange', function(e){
+    var kd = e.target.dataset.kind, a = S.fc.alt, ev;
+    if (kd === 'aincd') a.incDown = e.detail === 'down';
+    else if (kd === 'aoutd') a.outDown = e.detail === 'down';
+    else if (kd === 'afrom') a.from = monthNo(e.detail) || 0;
+    else if ((ev = findAltEv(e.target))){ if (kd === 'amonth') ev.month = Number(e.detail); else ev.kind = e.detail === 'in' ? 'in' : 'out'; }
+    touched();
+  });
+  $('altEvents').addEventListener('input', function(e){
+    var ev = findAltEv(e.target), k = e.target.dataset.k; if (!ev || !k) return;
+    ev[k] = k === 'amount' ? readMoney(e.target, e) : e.target.value; touched();
+  });
+  $('altEvents').addEventListener('focusout', function(e){ if (e.target.dataset.k === 'amount') tidyMoney(e.target); });
+  $('altEvents').addEventListener('click', function(e){
+    var ev = e.target.closest('.del') && findAltEv(e.target); if (!ev) return;
+    S.fc.alt.events.splice(S.fc.alt.events.indexOf(ev), 1); renderFcLists(); touched(); $('altAdd').focus();
+  });
+  $('altAdd').addEventListener('click', function(){
+    if (S.fc.alt.events.length >= ALT_MAX_EVENTS) return;
+    S.fc.alt.events.push({id: nid(), name: '', amount: 0, kind: 'out', month: fcWindow()[0].m});
+    renderFcLists(); touched(); $('altEvents').lastChild.querySelector('.ev-name').focus();
   });
 
   // ---------- Perpindahan tab ----------
