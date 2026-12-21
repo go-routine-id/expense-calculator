@@ -622,7 +622,7 @@ html[data-view="fc"] .mbar,html[data-view="loan"] .mbar,html[data-view="spend"] 
 .fc-tiles .v{font-size:20px;font-weight:600;white-space:nowrap}
 .fc-tiles .s{font-size:12px;color:var(--muted)}
 @media (max-width:620px){.fc-tiles{grid-template-columns:1fr}.fc-tiles > div{padding:12px 16px}.fc-tiles > div + div{border-left:0;border-top:1px solid var(--line)}}
-.fc .neg{color:var(--crit)}
+.fc .neg,.loans .neg,.spends .neg{color:var(--crit)}
 .fc-chart{position:relative;height:270px;touch-action:pan-y}
 .fc-chart svg{display:block;width:100%;height:100%;border-radius:var(--r-ctl)}
 .fc-chart svg:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -1530,6 +1530,8 @@ document.addEventListener('DOMContentLoaded', function(){
   var ioStatus = $('ioStatus'), copyArea = $('copyArea'), undoState = null;
 
   function showStatus(kind, text, withUndo){
+    // Ekspor bisa dipicu dari tab Catatan belanja ("Simpan berkas dulu"); hasilnya juga ditampilkan di sana.
+    if (curView === 'spend' && !withUndo) spEcho(kind, text);
     ioStatus.className = 'io-status ' + (kind || '');
     ioStatus.innerHTML = '<span></span>' + (withUndo ? '<button class="btn ghost" id="undoImport" type="button">Urungkan</button>' : '');
     ioStatus.firstChild.textContent = text;
@@ -3393,16 +3395,28 @@ document.addEventListener('DOMContentLoaded', function(){
       '<input type="text" class="num spi-d" data-k="date" inputmode="numeric" autocomplete="off" aria-label="Tanggal" placeholder="tgl/bln/thn" value="' + dateInput(x.date) + '">' +
       '<div class="spi-b"><div class="money"><span>Rp</span><input type="text" data-k="amount" inputmode="numeric" autocomplete="off" aria-label="Jumlah" placeholder="0" value="' + (x.amount ? fmt.format(x.amount) : '') + '"></div>' +
         cselect('spcat', x.id, CATS, x.cat, 'Kategori') + '</div>' +
-      '<button type="button" class="del" aria-label="Hapus belanja ' + esc((x.note || catOf(x.cat).label) + ' ' + rp(x.amount)) + '">×</button>' +
+      '<button type="button" class="del" aria-label="' + esc(spDelLabel(x)) + '">×</button>' +
       '<input type="text" class="spi-n" data-k="note" maxlength="120" aria-label="Catatan" placeholder="Catatan (opsional)" value="' + esc(x.note) + '"></div>';
+  }
+  function spDelLabel(x){ return 'Hapus belanja ' + (x.note || catOf(x.cat).label) + ' ' + rp(x.amount) + ', ' + dateText(x.date); }
+  function spRelabel(x, el){ var r = el.closest('.spi'); if (r) r.querySelector('.del').setAttribute('aria-label', spDelLabel(x)); }
+  function spSay(kind, text){ var st = $('spStatus'); st.className = 'io-status' + (kind ? ' ' + kind : ''); st.textContent = text; st.hidden = false; }
+  function spEcho(kind, text){
+    spSay(kind, text);
+    if (!copyArea.hidden){ // salinan JSON hanya ada di tab Kalkulator
+      var st = $('spStatus'), b = document.createElement('button');
+      b.type = 'button'; b.className = 'btn ghost'; b.textContent = 'Buka Kalkulator untuk menyalin';
+      b.addEventListener('click', function(){ goView('calc'); copyArea.focus(); copyArea.select(); });
+      st.appendChild(b);
+    }
   }
   function spSummary(){
     var m = spMonth, plan = spPlan(), spent = {}, tot = 0, ptot = 0, rows = [];
     S.spend.forEach(function(x){ if (ymOf(x.date) === m){ spent[x.cat] = (spent[x.cat] || 0) + x.amount; tot += x.amount; } });
     CATS.forEach(function(c){ ptot += plan[c.id] || 0; });
-    var left = ptot - tot, tile = function(k, v, s2){ return '<div><span class="k">' + k + '</span><span class="v">' + v + '</span><span class="s">' + s2 + '</span></div>'; };
+    var cur = m === ymOf(todayId()), left = ptot - tot, tile = function(k, v, s2){ return '<div><span class="k">' + k + '</span><span class="v">' + v + '</span><span class="s">' + s2 + '</span></div>'; };
     $('spTiles').innerHTML = tile('Rencana', money(ptot), 'per bulan dari Kalkulator') + tile('Sudah dibelanjakan', money(tot), ptot ? pct(tot / ptot * 100) + ' dari rencana' : 'belum ada rencana') +
-      tile(left >= 0 ? 'Sisa' : 'Lebih dari rencana', '<span' + (left < 0 ? ' class="neg"' : '') + '>' + money(Math.abs(left)) + '</span>', left >= 0 ? 'masih bisa dibelanjakan' : 'melewati rencana bulan ini');
+      tile(left >= 0 ? 'Sisa' : 'Lebih dari rencana', '<span' + (left < 0 ? ' class="neg"' : '') + '>' + money(Math.abs(left)) + '</span>', left >= 0 ? (cur ? 'masih bisa dibelanjakan' : 'tidak terpakai') : (cur ? 'melewati rencana bulan ini' : 'melewati rencana bulan itu'));
     CATS.forEach(function(c){
       var p = plan[c.id] || 0, v = spent[c.id] || 0; if (!p && !v) return;
       var over = v > p, w = p ? Math.min(100, v / p * 100) : 100, t;
@@ -3410,7 +3424,7 @@ document.addEventListener('DOMContentLoaded', function(){
       rows.push('<div class="spc' + (over ? ' over' : '') + '"><div class="top"><span>' + c.label + '</span><span><b class="priv">' + rp(v) + '</b> dari <span class="priv">' + rp(p) + '</span></span></div>' +
         '<div class="bar" role="img" aria-label="' + esc(c.label + ': ' + rp(v) + ' dari ' + rp(p) + '. ' + t) + '"><i style="width:' + w + '%"></i></div><span class="s priv">' + t + '</span></div>');
     });
-    $('spCats').innerHTML = rows.length ? rows.join('') : '<p class="empty">Belum ada rencana di Kalkulator dan belum ada belanja bulan ini.</p>';
+    $('spCats').innerHTML = rows.length ? rows.join('') : '<p class="empty">Belum ada rencana di Kalkulator dan belum ada belanja di ' + ymText(m) + '.</p>';
     var pace = $('spPace'), today = todayId();
     if (m === ymOf(today) && ptot > 0){
       var day = Number(today.slice(8)), dim = new Date(Number(m.slice(0, 4)), Number(m.slice(5)), 0).getDate(), tp = day / dim * 100, sp = tot / ptot * 100;
@@ -3429,8 +3443,10 @@ document.addEventListener('DOMContentLoaded', function(){
     $('spList').innerHTML = h || '<p class="empty">Belum ada belanja yang dicatat di ' + ymText(spMonth) + '.</p>';
   }
   function spOldNote(){
-    var old = spOldList(), el = $('spOld');
-    if (!old.length){ el.hidden = true; return; }
+    var old = spOldList(), el = $('spOld'), key = old.length + '|' + spCutoff();
+    if (!old.length){ el.hidden = true; el.dataset.key = ''; return; }
+    if (el.dataset.key === key && !el.hidden) return; // tidak diumumkan ulang oleh pembaca layar
+    el.dataset.key = key;
     el.innerHTML = '<span></span><button class="btn ghost" type="button" data-act="save">Simpan berkas dulu</button><button class="btn ghost" type="button" data-act="drop">Hapus ' + old.length + ' catatan lama</button>';
     el.firstChild.textContent = old.length + ' catatan belanja lebih dari ' + SPEND_KEEP_MONTHS + ' bulan (sebelum ' + ymText(spCutoff()) + '). Simpan berkas dulu kalau masih perlu, lalu hapus.';
     el.hidden = false;
@@ -3442,23 +3458,25 @@ document.addEventListener('DOMContentLoaded', function(){
     $('spMonthH').textContent = 'Belanja ' + ymText(spMonth);
     $('spListH').textContent = 'Catatan ' + ymText(spMonth);
     if (!$('spCatBox').firstChild) $('spCatBox').innerHTML = cselect('spnew', 'c', CATS, spCat, 'Kategori');
-    if (!$('spDate').value) $('spDate').value = dateInput(todayId());
+    var dt = $('spDate'); if (!dt.value || dt.value === dt.dataset.auto){ dt.value = dt.dataset.auto = dateInput(todayId()); dt.setAttribute('aria-invalid', 'false'); }
     $('spAdd').disabled = S.spend.length >= SPEND_MAX;
     spSummary(); spList(); spOldNote();
   }
+  function spOldMsg(){ return 'Tanggal itu lebih dari ' + SPEND_KEEP_MONTHS + ' bulan lalu. Catatan belanja hanya disimpan mulai ' + ymText(spCutoff()) + '.'; }
   function spErr(t){ $('spErr').hidden = !t; $('spErr').textContent = t || ''; }
   function spAdd(){
     var amt = cleanMoney(parseMoney($('spAmt').value, true).v), d = parseDate($('spDate').value);
     $('spDate').setAttribute('aria-invalid', String(!d));
     if (!amt){ spErr('Isi jumlahnya dulu.'); $('spAmt').focus(); return; }
     if (!d){ spErr('Tanggal belum terbaca. Tulis tgl/bln/thn, mis. 15/01/2027.'); $('spDate').focus(); return; }
+    if (ymOf(d) < spCutoff()){ $('spDate').setAttribute('aria-invalid', 'true'); spErr(spOldMsg()); $('spDate').focus(); return; }
     if (S.spend.length >= SPEND_MAX){ spErr('Sudah ' + SPEND_MAX + ' catatan. Hapus catatan lama dulu.'); return; }
     spErr('');
     S.spend.push({id: nid(), date: d, cat: spCat, amount: amt, note: $('spNote').value.slice(0, 120)});
     spMonth = ymOf(d); save(); dropUndos();
     $('spAmt').value = ''; $('spNote').value = '';
     renderSpend(); $('spAmt').focus();
-    var st = $('spStatus'); st.className = 'io-status ok'; st.textContent = 'Tercatat: ' + rp(amt) + ' untuk ' + catOf(spCat).label + ', ' + dateText(d) + '.'; st.hidden = false;
+    spSay('ok', 'Tercatat: ' + rp(amt) + ' untuk ' + catOf(spCat).label + ', ' + dateText(d) + '.');
   }
   function findSp(el){ var b = el.closest('.spi'); return b && S.spend.filter(function(x){ return x.id === b.dataset.id; })[0]; }
   $('spAdd').addEventListener('click', spAdd);
@@ -3471,28 +3489,27 @@ document.addEventListener('DOMContentLoaded', function(){
     var kd = e.target.dataset.kind, x;
     if (kd === 'spmonth'){ spMonth = e.detail; renderSpend(); var b = $('cs-spmonth-m'); if (b) b.focus(); }
     else if (kd === 'spnew') spCat = e.detail;
-    else if (kd === 'spcat' && (x = findSp(e.target))){ x.cat = e.detail; save(); dropUndos(); spSummary(); }
+    else if (kd === 'spcat' && (x = findSp(e.target))){ x.cat = e.detail; spRelabel(x, e.target); save(); dropUndos(); spSummary(); }
   });
   $('spList').addEventListener('input', function(e){
     var t = e.target, x = findSp(t), k = t.dataset.k; if (!x) return;
     if (k === 'amount'){ x.amount = readMoney(t, e); spSummary(); }
     else if (k === 'note') x.note = t.value.slice(0, 120);
-    else if (k === 'date'){ var v = parseDate(t.value); if (v){ x.date = v; t.setAttribute('aria-invalid', 'false'); } else return; }
-    else return;
-    save(); dropUndos();
+    else return; // tanggal disimpan saat kolomnya ditinggalkan, supaya ketikan setengah jadi ("15/12/20") tidak tersimpan
+    spRelabel(x, t); save(); dropUndos();
   });
   // Tanggal yang diubah ke bulan lain baru dipindah saat kolomnya ditinggalkan, supaya baris tidak hilang di tengah ketikan.
   $('spList').addEventListener('focusout', function(e){
     var t = e.target, x = findSp(t); if (!x) return;
     if (t.closest('.money')) tidyMoney(t);
     else if (t.dataset.k === 'date'){
-      var v = parseDate(t.value);
-      if (!v){ t.setAttribute('aria-invalid', 'true'); return; }
-      t.value = dateInput(v);
-      if (ymOf(v) !== spMonth){
-        renderSpend();
-        var st = $('spStatus'); st.className = 'io-status ok'; st.textContent = 'Belanja dipindah ke ' + ymText(ymOf(v)) + '.'; st.hidden = false;
-      }
+      var v = parseDate(t.value), bad = !v ? 'Tanggal belum terbaca. Tulis tgl/bln/thn, mis. 15/01/2027.' : ymOf(v) < spCutoff() ? spOldMsg() : '';
+      if (bad){ t.setAttribute('aria-invalid', 'true'); spSay('err', bad + ' Tanggal tetap ' + dateText(x.date) + '.'); return; }
+      t.setAttribute('aria-invalid', 'false'); t.value = dateInput(v);
+      if (v === x.date) return;
+      x.date = v; spRelabel(x, t); save(); dropUndos(); spSummary();
+      // Baris dibiarkan di tempatnya (fokus/klik berikutnya tidak hilang); ia pindah saat daftar digambar ulang.
+      if (ymOf(v) !== spMonth) spSay('ok', 'Belanja dipindah ke ' + ymText(ymOf(v)) + '. Baris ini hilang dari daftar ' + ymText(spMonth) + ' saat daftar diperbarui.');
     }
   });
   $('spList').addEventListener('click', function(e){
@@ -3508,6 +3525,7 @@ document.addEventListener('DOMContentLoaded', function(){
     var u = spendUndo; if (!u) return;
     u.list.forEach(function(x, j){ S.spend.splice(Math.min(u.at[j], S.spend.length), 0, x); });
     S.spend = S.spend.slice(0, SPEND_MAX); save(); dropUndos(); renderSpend();
+    spSay('ok', u.list.length === 1 ? 'Belanja dikembalikan.' : u.list.length + ' catatan belanja dikembalikan.');
   }
   $('spStatus').addEventListener('click', function(e){
     if (e.target.tagName !== 'BUTTON' || !spendUndo) return;
