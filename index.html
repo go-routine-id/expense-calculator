@@ -1156,7 +1156,7 @@ document.addEventListener('DOMContentLoaded', function(){
       return '<span class="sw '+r[0]+'"></span><span>'+r[1]+'</span><span class="pc">'+pct(Math.abs(r[2])/denom*100)+'</span><span class="rp priv">'+rp(r[2])+'</span>';
     }).join('');
 
-    render503(inc, [need + buf, want, Math.max(0, left)]);
+    render503(inc, [need + buf, want, left]);
 
     // categories
     var list = Object.keys(byCat).map(function(k){ return {c:catOf(k), v:byCat[k]}; }).sort(function(a,b){ return b.v-a.v; });
@@ -1177,7 +1177,8 @@ document.addEventListener('DOMContentLoaded', function(){
     el.innerHTML = G503.map(function(g, i){
       var p = vals[i] / inc * 100, gap = vals[i] - inc * g[1] / 100, near = Math.abs(p - g[1]) <= G503_NEAR, good = near || (gap > 0) === g[2], st;
       st = near ? '✓ Sesuai patokan' : (good ? '✓ ' : '⚠ ') + '<span class="priv">' + rp(Math.abs(gap)) + '</span> ' + (gap > 0 ? 'di atas' : 'di bawah') + ' patokan';
-      return '<div><div class="top"><span>' + g[0] + '</span><b>' + pct(p) + ' · patokan ' + g[1] + '%</b></div><div class="st ' + (good ? 'ok' : 'warn') + '">' + st + '</div></div>';
+      // Defisit: selisihnya dihitung dari angka minus, jadi kekurangan ikut masuk ke jarak ke patokan.
+      return '<div><div class="top"><span>' + (vals[i] < 0 ? 'Kekurangan' : g[0]) + '</span><b>' + pct(Math.abs(p)) + ' · patokan ' + g[1] + '%</b></div><div class="st ' + (good ? 'ok' : 'warn') + '">' + st + '</div></div>';
     }).join('');
   }
 
