@@ -765,7 +765,7 @@ document.addEventListener('DOMContentLoaded', function(){
           <h2>Utang &amp; cicilan</h2>
           <p class="sub">Misalnya KPR, kredit motor, kartu kredit, atau paylater, paling banyak <span id="debtMax"></span> utang. Cicilan dihitung mulai bulan pertama forecast dan masuk ke kolom Keluar.</p>
         </div>
-        <p class="sub">Bunga efektif dihitung dari sisa pokok, jadi makin kecil tiap bulan (umumnya KPR dan kartu kredit). Bunga flat dihitung dari sisa pokok yang diisi dan tetap sama tiap bulan (umumnya kredit kendaraan dan pinjaman tunai). Bunga kartu kredit 1,75% per bulan sama dengan 21% per tahun.</p>
+        <p class="sub">Bunga efektif dihitung dari sisa pokok, jadi makin kecil tiap bulan (umumnya KPR dan kartu kredit). Bunga flat dihitung dari sisa pokok yang diisi dan tetap sama tiap bulan (umumnya kredit kendaraan dan pinjaman tunai). Kalau bunganya ditulis per bulan, kalikan 12, misalnya 1,75% per bulan = 21% per tahun. Bunga KPR biasanya hanya tetap beberapa tahun pertama, jadi hitungan untuk utang panjang adalah perkiraan.</p>
         <div class="fc-list" id="debtList"></div>
         <div class="actions"><button class="btn" id="debtAdd" type="button">+ Tambah utang</button></div>
         <div class="io-status" id="debtStatus" role="status" aria-live="polite" hidden></div>
@@ -994,6 +994,7 @@ document.addEventListener('DOMContentLoaded', function(){
   var FC_MONTHS = 12, FC_MAX_EVENTS = 100, FC_FIXED_CAT = 'cicilan'; // angsuran tetap, tidak ikut naik harga
   var GOAL_MAX = 5, GOAL_MONTHS = 36;  // jumlah target tabungan, dan pilihan bulan targetnya
   var DEBT_MAX = 10, DEBT_CAP_MONTHS = 600; // jumlah utang, dan batas simulasi (50 tahun)
+  var DEBT_ROUND = 0.01;                    // sisa di bawah 1% cicilan ikut dilunasi di bulan itu (cicilan yang dibulatkan ke bawah)
   var FUND_MAX_MONTHS = 120;           // dana darurat di atas ini cukup ditulis "lebih dari 10 tahun"
   function blank(){ return {income:0, days:DEF_DAYS, workdays:22, buffer:10, items:[{id:nid(), name:'', amount:0, freq:'hari', cat:'makan', on:true}]}; }
 
@@ -2189,7 +2190,7 @@ document.addEventListener('DOMContentLoaded', function(){
       });
       if (next.fc.debts.length) h += '<div class="hd">Utang &amp; cicilan</div>';
       next.fc.debts.forEach(function(x){
-        h += '<div class="row"><span class="k">' + esc(x.name || '(tanpa nama)') + ' · bunga ' + pct(x.rate) + ' ' + (x.method === 'flat' ? 'flat' : 'efektif') +
+        h += '<div class="row"><span class="k">' + esc(x.name || '(tanpa nama)') + ' · bunga ' + x.rate.toLocaleString('id-ID') + '% ' + (x.method === 'flat' ? 'flat' : 'efektif') +
              ' · cicilan ' + rp(x.pay + x.extra) + '/bulan</span><b>' + rp(x.principal) + '</b></div>';
       });
     }
@@ -2481,7 +2482,8 @@ document.addEventListener('DOMContentLoaded', function(){
     var need = 0, bal = S.fc.balance, miss = [], m, debt = 0;
     S.items.forEach(function(it){ if (isOn(it) && catOf(it.cat).type === 'need') need += monthly(it); });
     // Cicilan tetap harus dibayar walau pemasukan berhenti, jadi ikut dihitung sebagai kebutuhan.
-    S.fc.debts.forEach(function(x){ debt += debtPlan(x, true).pays[0] || 0; });
+    // Tambahan cicilan tidak dihitung: saat darurat, itulah yang pertama dihentikan.
+    S.fc.debts.forEach(function(x){ debt += debtPlan(x, false).pays[0] || 0; });
     need += debt;
     if (!bal) miss.push('Saldo awal di Pengaturan forecast');
     if (!need) miss.push('pengeluaran kebutuhan (misalnya makan atau tagihan) di tab Kalkulator');
@@ -2503,6 +2505,9 @@ document.addEventListener('DOMContentLoaded', function(){
     for (k = 0; k < DEBT_CAP_MONTHS && bal > 0.005; k++){
       i = flat ? fixed : bal * r;
       p = Math.min(pay, bal + i);
+      // Tanpa ini, cicilan yang dibulatkan ke bawah satu rupiah pun menambah satu bulan palsu,
+      // dan di bunga flat bulan palsu itu kena bunga penuh.
+      if (bal + i - p < pay * DEBT_ROUND) p = bal + i;
       bal += i - p; interest += i; pays.push(p);
     }
     return {state: pay <= fixed + 0.005 ? 'never' : bal > 0.005 ? 'long' : 'ok', pays: pays, interest: interest, months: pays.length, first: fixed, pay: pay};
@@ -2540,8 +2545,9 @@ document.addEventListener('DOMContentLoaded', function(){
       else if (p.state === 'long') t = '⚠ Dengan cicilan ini, utang belum lunas setelah ' + DEBT_CAP_MONTHS / 12 + ' tahun.';
       else {
         t = 'Lunas <b>' + debtEnd(first, p.months) + '</b>, ' + p.months + ' kali bayar mulai ' + start + '. Total bunga ' + money(p.interest) + '.';
-        if (base && base.state === 'ok' && (base.months > p.months || base.interest > p.interest))
-          t += ' Berkat tambahan ' + money(x.extra) + ': ' + (base.months > p.months ? (base.months - p.months) + ' bulan lebih cepat dan ' : '') + 'hemat bunga ' + money(base.interest - p.interest) + '.';
+        var fast = base && base.state === 'ok' ? base.months - p.months : 0, save = base && base.state === 'ok' ? Math.round(base.interest - p.interest) : 0;
+        if (fast > 0 || save > 0)
+          t += ' Berkat tambahan ' + money(x.extra) + ': ' + [fast > 0 ? fast + ' bulan lebih cepat' : '', save > 0 ? 'hemat bunga ' + money(save) : ''].filter(Boolean).join(' dan ') + '.';
         else if (base && base.state !== 'ok') t += ' Tanpa tambahan ' + money(x.extra) + ', utang ini ' + (base.state === 'never' ? 'tidak akan pernah lunas.' : 'belum lunas setelah ' + DEBT_CAP_MONTHS / 12 + ' tahun.');
       }
       el.innerHTML = t;
