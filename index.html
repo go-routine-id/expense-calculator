@@ -276,6 +276,11 @@ html.lock .layout,html.lock .mbar{display:none}
 .legend .pc{color:var(--muted);font-family:var(--f-num);font-size:12px;text-align:right}
 .legend .rp{font-family:var(--f-num);text-align:right;font-variant-numeric:tabular-nums}
 .guide{font-size:12.5px;color:var(--muted);margin:0}
+.g503{display:flex;flex-direction:column;gap:8px;font-size:13px}
+.g503 .top{display:flex;justify-content:space-between;gap:4px 10px;flex-wrap:wrap}
+.g503 .top b{font-family:var(--f-num);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.g503 .st{font-size:12.5px;color:var(--muted)}
+.g503 .st.ok{color:var(--good)} .g503 .st.warn{color:var(--warn)}
 .kv{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:14px}
 .kv dt{color:var(--muted)} .kv dd{margin:0;font-family:var(--f-num);font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
 .kv .neg{color:var(--crit)} .kv .pos{color:var(--good)}
@@ -927,7 +932,8 @@ document.addEventListener('DOMContentLoaded', function(){
           <i class="seg-need" id="segNeed" style="width:0"></i><i class="seg-want" id="segWant" style="width:0"></i><i class="seg-buf" id="segBuf" style="width:0"></i><i class="seg-left" id="segLeft" style="width:0"></i>
         </div>
         <div class="legend" id="legend"></div>
-        <p class="guide">Panduan umum 50/30/20: sekitar 50% untuk kebutuhan, 30% keinginan, 20% ditabung.</p>
+        <p class="guide">Panduan umum 50/30/20: sekitar 50% untuk kebutuhan, 30% keinginan, 20% ditabung. Ini acuan, bukan aturan.</p>
+        <div class="g503" id="g503" hidden></div>
         <dl class="kv">
           <dt>Sisa per bulan</dt><dd id="sLeft">–</dd>
           <dt>Sisa per hari</dt><dd id="sLeftDay">–</dd>
@@ -990,6 +996,9 @@ document.addEventListener('DOMContentLoaded', function(){
   var uid = 0; function nid(){ uid++; return 'r' + Date.now().toString(36) + uid; }
 
   var DEF_DAYS = 30;
+  // Panduan 50/30/20: [nama, persen patokan, true kalau di atas patokan justru baik]. Selisih sampai
+  // G503_NEAR poin persen dianggap sudah sesuai, supaya angka yang hampir pas tidak ditandai.
+  var G503 = [['Kebutuhan + dana tak terduga', 50, false], ['Keinginan', 30, false], ['Sisa / tabungan', 20, true]], G503_NEAR = 1;
   // Batas forecast ada di sini karena cleanFc() sudah dipakai saat data dimuat di bawah.
   var FC_MONTHS = 12, FC_MAX_EVENTS = 100, FC_FIXED_CAT = 'cicilan'; // angsuran tetap, tidak ikut naik harga
   var GOAL_MAX = 5, GOAL_MONTHS = 36;  // jumlah target tabungan, dan pilihan bulan targetnya
@@ -1161,6 +1170,8 @@ document.addEventListener('DOMContentLoaded', function(){
       return '<span class="sw '+r[0]+'"></span><span>'+r[1]+'</span><span class="pc">'+pct(Math.abs(r[2])/denom*100)+'</span><span class="rp priv">'+rp(r[2])+'</span>';
     }).join('');
 
+    render503(inc, [need + buf, want, left]);
+
     // categories
     var list = Object.keys(byCat).map(function(k){ return {c:catOf(k), v:byCat[k]}; }).sort(function(a,b){ return b.v-a.v; });
     var max = list.length ? list[0].v : 1;
@@ -1170,6 +1181,19 @@ document.addEventListener('DOMContentLoaded', function(){
 
     $('startHint').hidden = filledCount() > 0;
     renderForecast();
+  }
+
+  // Dana tak terduga ikut kebutuhan: uang itu disiapkan untuk keperluan yang tidak bisa ditunda.
+  function render503(inc, vals){
+    var el = $('g503');
+    el.hidden = !inc;
+    if (!inc) return;
+    el.innerHTML = G503.map(function(g, i){
+      var p = vals[i] / inc * 100, gap = vals[i] - inc * g[1] / 100, near = Math.abs(p - g[1]) <= G503_NEAR, good = near || (gap > 0) === g[2], st;
+      st = near ? '✓ Sesuai patokan' : (good ? '✓ ' : '⚠ ') + '<span class="priv">' + rp(Math.abs(gap)) + '</span> ' + (gap > 0 ? 'di atas' : 'di bawah') + ' patokan';
+      // Defisit: selisihnya dihitung dari angka minus, jadi kekurangan ikut masuk ke jarak ke patokan.
+      return '<div><div class="top"><span>' + (vals[i] < 0 ? 'Kekurangan' : g[0]) + '</span><b>' + pct(Math.abs(p)) + ' · patokan ' + g[1] + '%</b></div><div class="st ' + (good ? 'ok' : 'warn') + '">' + st + '</div></div>';
+    }).join('');
   }
 
   // Begitu data berubah lagi, semua "Urungkan" yang lama dicabut: salinannya sudah basi dan
