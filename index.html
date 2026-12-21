@@ -1056,8 +1056,8 @@ document.addEventListener('DOMContentLoaded', function(){
   var GOAL_MAX = 5, GOAL_MONTHS = 36;  // jumlah target tabungan, dan pilihan bulan targetnya
   var DEBT_MAX = 10, DEBT_CAP_MONTHS = 600; // jumlah utang, dan batas simulasi (50 tahun)
   var DEBT_ROUND = 0.01;                    // sisa di bawah 1% cicilan ikut dilunasi di bulan itu (cicilan yang dibulatkan ke bawah)
-  var FUND_MAX_MONTHS = 120;
-  var LOAN_MAX = 100, LOAN_PAY_MAX = 50; // catatan utang-piutang pribadi, dan pembayaran per catatan           // dana darurat di atas ini cukup ditulis "lebih dari 10 tahun"
+  var FUND_MAX_MONTHS = 120;           // dana darurat di atas ini cukup ditulis "lebih dari 10 tahun"
+  var LOAN_MAX = 100, LOAN_PAY_MAX = 50; // catatan utang-piutang pribadi, dan pembayaran per catatan
   function blank(){ return {income:0, days:DEF_DAYS, workdays:22, buffer:10, items:[{id:nid(), name:'', amount:0, freq:'hari', cat:'makan', on:true}]}; }
 
   var S;
@@ -1530,8 +1530,12 @@ document.addEventListener('DOMContentLoaded', function(){
         due: monthNo(x.due) // bulan bayar biaya tahunan (forecast); tidak ada = dibagi rata
       };
     });
-    if (!items.length) throw new Error('Daftar pengeluaran di file ini kosong.');
     var src = Array.isArray(d) ? {} : d;
+    // Berkas dari orang yang hanya memakai tab Utang-piutang boleh tanpa baris pengeluaran.
+    if (!items.length){
+      if (!Array.isArray(src.loans) || !src.loans.length) throw new Error('Daftar pengeluaran di file ini kosong.');
+      items = blank().items;
+    }
     return {
       income: Math.min(1e15, Math.max(0, Math.round(Number(src.income) || 0))),
       days: clampInt(src.days, 1, 31, S.days),
@@ -2970,7 +2974,7 @@ document.addEventListener('DOMContentLoaded', function(){
   function loanCard(x){
     var owe = x.dir === 'owe', who = x.who || '(tanpa nama)';
     var dateF = function(k, label, v){
-      return '<div class="field"><label for="ln-' + k + '-' + x.id + '">' + label + '</label><input type="text" id="ln-' + k + '-' + x.id + '" data-k="' + k + '" class="num" inputmode="numeric" autocomplete="off" placeholder="tgl/bln/thn" value="' + dateInput(v) + '"></div>';
+      return '<div class="field"><label for="ln-' + k + '-' + x.id + '">' + label + '</label><input type="text" id="ln-' + k + '-' + x.id + '" data-k="' + k + '" class="num" inputmode="numeric" autocomplete="off" placeholder="tgl/bln/thn" aria-describedby="ln-err-' + x.id + '" value="' + dateInput(v) + '"></div>';
     };
     return '<div class="loan" role="group" aria-label="' + esc((owe ? 'Utang ke ' : 'Piutang dari ') + who) + '" data-id="' + x.id + '">' +
       '<input type="text" class="ev-name" data-k="who" maxlength="80" placeholder="' + (owe ? 'Pinjam dari siapa' : 'Dipinjam siapa') + '" aria-label="Nama orang" value="' + esc(x.who) + '">' +
@@ -2982,7 +2986,7 @@ document.addEventListener('DOMContentLoaded', function(){
       '<div class="loan-st" id="ln-st-' + x.id + '"></div>' +
       (x.pays.length ? '<p class="pay-h" aria-hidden="true">Pembayaran</p>' : '') +
       '<div class="pay-l" role="list" aria-label="Pembayaran">' + x.pays.map(function(p){
-        return '<div class="pay" role="listitem" data-pid="' + p.id + '"><input type="text" data-pk="date" class="num" inputmode="numeric" autocomplete="off" aria-label="Tanggal bayar" placeholder="tgl/bln/thn" value="' + dateInput(p.date) + '">' +
+        return '<div class="pay" role="listitem" data-pid="' + p.id + '"><input type="text" data-pk="date" class="num" inputmode="numeric" autocomplete="off" aria-label="Tanggal bayar" placeholder="tgl/bln/thn" aria-describedby="ln-err-' + x.id + '" value="' + dateInput(p.date) + '">' +
           '<div class="money"><span>Rp</span><input type="text" data-pk="amount" inputmode="numeric" autocomplete="off" aria-label="Jumlah dibayar" placeholder="0" value="' + (p.amount ? fmt.format(p.amount) : '') + '"></div>' +
           '<button type="button" class="del" aria-label="Hapus pembayaran ' + (p.date ? dateText(p.date) : 'ini') + '">×</button></div>';
       }).join('') + '</div>' +
@@ -2998,7 +3002,13 @@ document.addEventListener('DOMContentLoaded', function(){
       t += '<span>Jatuh tempo ' + dateText(x.due) + (g > 0 ? ' (' + g + ' hari lagi)' : g === 0 ? ' (hari ini)' : ' (lewat ' + -g + ' hari)') + '</span>';
     }
     el.innerHTML = t;
-    var b = el.parentNode.querySelector('[data-act="done"]'); if (b) b.disabled = i.state === 'empty' || i.left <= 0;
+    var b = el.parentNode.querySelector('[data-act="done"]'); if (b) b.disabled = i.state === 'empty' || i.left <= 0 || x.pays.length >= LOAN_PAY_MAX;
+  }
+  function loanLabels(x){
+    var card = $('loanView').querySelector('.loan[data-id="' + x.id + '"]'); if (!card) return;
+    var who = x.who || '(tanpa nama)';
+    card.setAttribute('aria-label', (x.dir === 'owe' ? 'Utang ke ' : 'Piutang dari ') + who);
+    card.querySelector(':scope > .del').setAttribute('aria-label', 'Hapus catatan ' + who);
   }
   function loanTiles(){
     var owe = 0, lent = 0, late = [], tile = function(k, v, s2){ return '<div><span class="k">' + k + '</span><span class="v">' + v + '</span><span class="s">' + s2 + '</span></div>'; };
@@ -3021,8 +3031,15 @@ document.addEventListener('DOMContentLoaded', function(){
   }
   function redrawLoan(x, focusSel){
     var old = $('loanView').querySelector('.loan[data-id="' + x.id + '"]'); if (!old) return;
+    // Ketikan tanggal yang belum terbaca tidak tersimpan; bawa ke kartu baru supaya tidak hilang diam-diam.
+    var keep = [].map.call(old.querySelectorAll('input[aria-invalid="true"]'), function(i){
+      var pr = i.closest('.pay');
+      return {sel: (pr ? '.pay[data-pid="' + pr.dataset.pid + '"] [data-pk="date"]' : '[data-k="' + i.dataset.k + '"]'), v: i.value};
+    });
     old.outerHTML = loanCard(x); loanStatus(x); loanTiles();
     var card = $('loanView').querySelector('.loan[data-id="' + x.id + '"]'), f = focusSel && card.querySelector(focusSel);
+    var kept = keep.filter(function(k){ var i = card.querySelector(k.sel); if (i){ i.value = k.v; i.setAttribute('aria-invalid', 'true'); } return !!i; });
+    loanDateErr(x, kept.length > 0);
     if (f) f.focus();
   }
   function findLoan(el){ var b = el.closest('.loan'); return b && S.loans.filter(function(x){ return x.id === b.dataset.id; })[0]; }
@@ -3032,29 +3049,43 @@ document.addEventListener('DOMContentLoaded', function(){
     el.hidden = !bad; el.textContent = bad ? 'Tanggal belum terbaca. Tulis tgl/bln/thn, mis. 15/01/2027.' : '';
   }
   // Tanggal yang belum terbaca tidak disimpan (nilai lama dipertahankan) dan kolomnya ditandai.
-  function setLoanDate(el, x, apply){
+  // Saat mengetik, tanggal yang terbaca langsung disimpan; tanda salah baru dipasang ketika kolom
+  // ditinggalkan (lihat focusout), supaya tidak ada peringatan di tengah ketikan.
+  function setLoanDate(el, x, apply, leaving){
     var v = parseDate(el.value);
-    el.setAttribute('aria-invalid', String(v === null));
-    if (v !== null) apply(v);
+    if (v !== null){ apply(v); el.setAttribute('aria-invalid', 'false'); }
+    else if (leaving) el.setAttribute('aria-invalid', 'true');
     var card = el.closest('.loan');
     loanDateErr(x, !!card.querySelector('input[aria-invalid="true"]'));
   }
+  function dateApply(t, x){
+    var pay = t.dataset.pk === 'date' && findPay(x, t), k = t.dataset.k;
+    return pay ? function(v){ pay.date = v; } : function(v){ x[k] = v; };
+  }
   var loanUndo = null;
+  function loanUndoMsg(x, u, text){
+    var st = $(x.dir === 'owe' ? 'loanStatusOwe' : 'loanStatusLent');
+    loanUndo = u;
+    st.innerHTML = '<span></span><button class="btn ghost" type="button">Urungkan</button>';
+    st.firstChild.textContent = text;
+    st.hidden = false; st.lastChild.focus();
+  }
   $('loanView').addEventListener('input', function(e){
     var t = e.target, x = findLoan(t); if (!x) return;
     var k = t.dataset.k, pk = t.dataset.pk, pay = pk && findPay(x, t);
     if (pay){
-      if (pk === 'amount') pay.amount = readMoney(t, e); else setLoanDate(t, x, function(v){ pay.date = v; });
+      if (pk === 'amount') pay.amount = readMoney(t, e); else setLoanDate(t, x, dateApply(t, x));
     } else if (k === 'amount') x.amount = readMoney(t, e);
-    else if (k === 'date' || k === 'due') setLoanDate(t, x, function(v){ x[k] = v; });
-    else if (k === 'who' || k === 'note') x[k] = t.value;
+    else if (k === 'date' || k === 'due') setLoanDate(t, x, dateApply(t, x));
+    else if (k === 'who' || k === 'note'){ x[k] = t.value; if (k === 'who') loanLabels(x); }
     else return;
     loanStatus(x); loanTiles(); save(); dropUndos();
   });
   $('loanView').addEventListener('focusout', function(e){
     var t = e.target, x = findLoan(t); if (!x) return;
     if (t.closest('.money')) tidyMoney(t);
-    else if ((t.dataset.k === 'date' || t.dataset.k === 'due' || t.dataset.pk === 'date') && t.getAttribute('aria-invalid') !== 'true'){
+    else if (t.dataset.k === 'date' || t.dataset.k === 'due' || t.dataset.pk === 'date'){
+      setLoanDate(t, x, dateApply(t, x), true);
       var v = parseDate(t.value); if (v !== null) t.value = dateInput(v);
     }
   });
@@ -3069,15 +3100,13 @@ document.addEventListener('DOMContentLoaded', function(){
       return;
     }
     if (t.closest('.pay') && t.closest('.del')){
-      pay = findPay(x, t); x.pays.splice(x.pays.indexOf(pay), 1); save(); dropUndos(); redrawLoan(x, '[data-act="pay"]');
+      pay = findPay(x, t); i = x.pays.indexOf(pay); x.pays.splice(i, 1); save(); dropUndos(); redrawLoan(x, '[data-act="pay"]');
+      if (pay.amount || pay.date) loanUndoMsg(x, {x: x, pay: pay, i: i}, 'Pembayaran ' + rp(pay.amount) + (pay.date ? ' tanggal ' + dateText(pay.date) : '') + ' dihapus.');
     } else if (t.closest('.del')){
-      i = S.loans.indexOf(x); st = $(x.dir === 'owe' ? 'loanStatusOwe' : 'loanStatusLent');
+      i = S.loans.indexOf(x);
       S.loans.splice(i, 1); renderLoans(); save(); dropUndos();
-      if (!x.who && !x.amount && !x.pays.length){ $(x.dir === 'owe' ? 'loanAddOwe' : 'loanAddLent').focus(); return; }
-      loanUndo = {x: x, i: i};
-      st.innerHTML = '<span></span><button class="btn ghost" type="button">Urungkan</button>';
-      st.firstChild.textContent = 'Catatan "' + (x.who || 'tanpa nama') + '" dihapus.';
-      st.hidden = false; st.lastChild.focus();
+      if (!x.who && !x.amount && !x.pays.length && !x.note && !x.due){ $(x.dir === 'owe' ? 'loanAddOwe' : 'loanAddLent').focus(); return; }
+      loanUndoMsg(x, {x: x, i: i}, 'Catatan "' + (x.who || 'tanpa nama') + '" dihapus.');
     } else if (t.dataset.act === 'pay' && x.pays.length < LOAN_PAY_MAX){
       x.pays.push({id: nid(), date: todayId(), amount: 0}); save(); dropUndos(); redrawLoan(x, '.pay:last-child [data-pk="amount"]');
     } else if (t.dataset.act === 'done'){
@@ -3089,6 +3118,12 @@ document.addEventListener('DOMContentLoaded', function(){
     $(id).addEventListener('click', function(e){
       if (e.target.tagName !== 'BUTTON' || !loanUndo) return;
       var u = loanUndo;
+      if (u.pay){
+        if (S.loans.indexOf(u.x) < 0 || u.x.pays.length >= LOAN_PAY_MAX) return;
+        u.x.pays.splice(Math.min(u.i, u.x.pays.length), 0, u.pay); save(); dropUndos();
+        redrawLoan(u.x, '.pay[data-pid="' + u.pay.id + '"] [data-pk="amount"]');
+        return;
+      }
       S.loans.splice(u.i, 0, u.x); renderLoans(); save(); dropUndos();
       $('loanView').querySelector('.loan[data-id="' + u.x.id + '"] .ev-name').focus();
     });
