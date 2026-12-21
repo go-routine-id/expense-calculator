@@ -2398,13 +2398,14 @@ document.addEventListener('DOMContentLoaded', function(){
       alt: cleanAlt(o.alt)
     };
   }
-  // Skenario B: perubahan pemasukan/pengeluaran per bulan mulai bulan "from" (1-12, seperti transaksi
-  // tidak rutin), ditambah transaksi sekali jalan miliknya sendiri. Rencana utama tidak berubah.
+  // Skenario B: perubahan pemasukan/pengeluaran per bulan mulai bulan "from" ("YYYY-MM", kosong = bulan
+  // pertama forecast; bukan 1-12, supaya tetap benar saat jendela forecast bergeser), ditambah transaksi
+  // sekali jalan miliknya sendiri. Rencana utama tidak berubah.
   function cleanAlt(o){
     o = o && typeof o === 'object' ? o : {};
     return {on: o.on === true, name: String(o.name == null ? '' : o.name).slice(0, ALT_NAME_MAX),
       inc: cleanMoney(o.inc), incDown: o.incDown === true, out: cleanMoney(o.out), outDown: o.outDown === true,
-      from: monthNo(o.from) || 0, // 0 = bulan pertama forecast
+      from: ymOk(o.from) ? o.from : '',
       events: (Array.isArray(o.events) ? o.events : []).filter(function(x){ return x && typeof x === 'object'; }).slice(0, ALT_MAX_EVENTS).map(function(x){
         return {id: nid(), name: String(x.name == null ? '' : x.name).slice(0, 120), amount: cleanMoney(x.amount),
                 kind: x.kind === 'in' ? 'in' : 'out', month: monthNo(x.month) || 1};
@@ -2487,13 +2488,13 @@ document.addEventListener('DOMContentLoaded', function(){
   // Skenario B = baris rencana utama + perubahan per bulan mulai bulan "from" + transaksi B.
   // Pemasukan dan pengeluaran tidak pernah di bawah nol, walau penurunannya lebih besar.
   function forecastAlt(rows){
-    var a = S.fc.alt, win = fcWindow(), bal = S.fc.balance, k0 = 0;
-    win.forEach(function(w, k){ if (a.from && w.m === a.from) k0 = k; });
+    var a = S.fc.alt, win = fcWindow(), bal = S.fc.balance, k0 = a.from ? Math.max(0, ymNo(a.from) - startNo(S.fc.start)) : 0;
     return rows.map(function(r, k){
       var inc = r.inc, out = r.out;
-      if (k >= k0){ inc += a.incDown ? -a.inc : a.inc; out += a.outDown ? -a.out : a.out; }
+      if (k >= k0){ inc = Math.max(0, inc + (a.incDown ? -a.inc : a.inc)); out = Math.max(0, out + (a.outDown ? -a.out : a.out)); }
+      // Transaksi B ditambahkan sesudah batas nol, supaya tidak ikut hilang saat penurunannya besar.
       a.events.forEach(function(ev){ if (ev.month === win[k].m && ev.amount){ if (ev.kind === 'in') inc += ev.amount; else out += ev.amount; } });
-      inc = Math.max(0, inc); out = Math.max(0, out); bal += inc - out;
+      bal += inc - out;
       return {label: r.label, short: r.short, inc: inc, out: out, net: inc - out, bal: bal};
     });
   }
@@ -2550,7 +2551,10 @@ document.addEventListener('DOMContentLoaded', function(){
     $('altInc').value = a.inc ? fmt.format(a.inc) : ''; $('altOut').value = a.out ? fmt.format(a.out) : '';
     $('altIncDir').innerHTML = cselect('aincd', 'alt', dirs, a.incDown ? 'down' : 'up', 'Pemasukan naik atau turun');
     $('altOutDir').innerHTML = cselect('aoutd', 'alt', dirs, a.outDown ? 'down' : 'up', 'Pengeluaran naik atau turun');
-    $('altFrom').innerHTML = cselect('afrom', 'alt', [{id: '0', label: 'Bulan pertama forecast'}].concat(months), String(a.from), 'Mulai berlaku');
+    var fromList = [{id: '', label: 'Bulan pertama forecast'}].concat(fcWindow().map(function(w){ return {id: w.y + '-' + ('0' + w.m).slice(-2), label: w.label}; }));
+    // Bulan yang tersimpan tetap ditawarkan walau sudah di luar jendela, tidak diganti diam-diam.
+    if (a.from && !fromList.some(function(o){ return o.id === a.from; })) fromList.push({id: a.from, label: ymText(a.from)});
+    $('altFrom').innerHTML = cselect('afrom', 'alt', fromList, a.from, 'Mulai berlaku');
     $('altEvents').innerHTML = a.events.map(function(ev){
       return '<div class="ev" data-id="' + ev.id + '">' +
         '<input type="text" class="ev-name" data-k="name" maxlength="120" placeholder="Nama, mis. biaya pindahan" aria-label="Nama transaksi B" value="' + esc(ev.name) + '">' +
@@ -2984,7 +2988,7 @@ document.addEventListener('DOMContentLoaded', function(){
     var kd = e.target.dataset.kind, a = S.fc.alt, ev;
     if (kd === 'aincd') a.incDown = e.detail === 'down';
     else if (kd === 'aoutd') a.outDown = e.detail === 'down';
-    else if (kd === 'afrom') a.from = monthNo(e.detail) || 0;
+    else if (kd === 'afrom') a.from = ymOk(e.detail) ? e.detail : '';
     else if ((ev = findAltEv(e.target))){ if (kd === 'amonth') ev.month = Number(e.detail); else ev.kind = e.detail === 'in' ? 'in' : 'out'; }
     touched();
   });
