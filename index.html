@@ -576,6 +576,8 @@ html[data-view="fc"] .mbar,html[data-view="loan"] .mbar,html[data-view="spend"] 
 .loan-st{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;color:var(--muted)}
 .loan-st b{color:var(--ink);font-weight:600}
 .loan-err{color:var(--warn);font-size:12.5px;margin:0}
+.loan-st .loan-fc{flex-basis:100%}
+.loan-st .loan-fc.warn{color:var(--warn);font-weight:600}
 .pay-l{display:flex;flex-direction:column;gap:8px}
 .pay-l:empty{display:none}
 .pay{display:grid;grid-template-columns:minmax(100px,130px) minmax(0,1fr) 44px;gap:8px;align-items:center}
@@ -3256,8 +3258,20 @@ document.addEventListener('DOMContentLoaded', function(){
       var g = dayGap(i.today, x.due);
       t += '<span>Jatuh tempo ' + dateText(x.due) + (g > 0 ? ' (' + g + ' hari lagi)' : g === 0 ? ' (hari ini)' : ' (lewat ' + -g + ' hari)') + '</span>';
     }
+    var fh = loanFcHint(x);
+    if (fh) t += '<span class="loan-fc' + (fh[0] ? ' warn' : '') + '">' + fh[1] + '</span>';
     el.innerHTML = t;
     var b = el.parentNode.querySelector('[data-act="done"]'); if (b) b.disabled = i.state === 'empty' || i.left <= 0 || x.pays.length >= LOAN_PAY_MAX;
+  }
+  // Keterangan forecast di kartu: [perlu perhatian?, teks]. Kosong untuk catatan yang belum diisi atau sudah lunas.
+  function loanFcHint(x){
+    var f = loanFc(x, startNo(S.fc.start), todayId());
+    if (f.state === 'done') return null;
+    if (fcLink && !fcLink.loans) return [false, 'Tidak ikut forecast (saklarnya dimatikan di tab Forecast)']; // fcLink baru terisi di akhir skrip
+    if (f.state === 'nodue') return [true, 'Belum ikut forecast: isi jatuh tempo'];
+    if (f.state === 'latelent') return [false, 'Tidak ikut forecast: sudah lewat jatuh tempo, belum tentu kembali'];
+    if (f.state === 'outside') return [false, 'Tidak ikut forecast: jatuh tempo di luar 12 bulan forecast'];
+    return [false, 'Ikut forecast di ' + fcWindow()[f.k].label];
   }
   function loanLabels(x){
     var card = $('loanView').querySelector('.loan[data-id="' + x.id + '"]'); if (!card) return;
@@ -3570,22 +3584,32 @@ document.addEventListener('DOMContentLoaded', function(){
   // Pilihan disimpan per perangkat (seperti tema), karena datanya pun hanya ada di perangkat ini.
   var fcLink = (function(){ var o = {}; try { o = JSON.parse(localStorage.getItem(LINK_KEY)) || {}; } catch(e){} return {loans: o.loans !== false, spend: o.spend !== false}; })();
   // Hasil per bulan jendela forecast: {inc, out, notes} dan ringkasan untuk keterangan.
+  // Satu aturan untuk forecast dan untuk keterangan di kartu Utang-piutang: di bulan forecast ke berapa
+  // sisa catatan ini dihitung. state: in (k terisi) | done | nodue | latelent | outside.
+  function loanFc(x, first, today){
+    var left = loanInfo(x).left, kk;
+    if (!x.amount || left <= 0) return {state: 'done'};
+    if (!x.due) return {state: 'nodue'};
+    if (x.due < today){
+      if (x.dir === 'lent') return {state: 'latelent'};   // belum tentu kembali: tidak diandalkan
+      kk = ymNo(ymOf(today)) - first;                      // utang saya yang terlambat: dibayar bulan ini
+    } else kk = ymNo(ymOf(x.due)) - first;
+    return kk < 0 || kk >= FC_MONTHS ? {state: 'outside'} : {state: 'in', k: kk, left: left, late: x.due < today};
+  }
   function fcLinkCalc(){
     var first = startNo(S.fc.start), today = todayId(), now = ymNo(ymOf(today)), kNow = now - first, n = FC_MONTHS;
     var m = [], info = {loanIn: 0, loanOut: 0, used: 0, lateOwe: 0, noDue: 0, outside: 0, lateLent: 0, spent: 0, plan: 0, over: 0, kNow: kNow, spendOn: false};
     for (var k = 0; k < n; k++) m.push({inc: 0, out: 0, notes: []});
+    info.noDueWho = [];
     if (fcLink.loans) S.loans.forEach(function(x){
-      var i = loanInfo(x), who = x.who || 'tanpa nama', kk;
-      if (!x.amount || i.left <= 0) return;
-      if (!x.due){ info.noDue++; return; }
-      if (x.due < today){
-        if (x.dir === 'lent'){ info.lateLent++; return; } // belum tentu kembali: tidak diandalkan
-        kk = kNow;                                         // utang saya yang terlambat: dibayar bulan ini
-      } else kk = ymNo(ymOf(x.due)) - first;
-      if (kk < 0 || kk >= n){ info.outside++; return; }
-      info.used++; if (x.due < today) info.lateOwe++;
-      if (x.dir === 'owe'){ m[kk].out += i.left; info.loanOut += i.left; m[kk].notes.push('Bayar ' + who); }
-      else { m[kk].inc += i.left; info.loanIn += i.left; m[kk].notes.push(who + ' bayar'); }
+      var f = loanFc(x, first, today), who = x.who || 'tanpa nama', kk = f.k;
+      if (f.state === 'nodue'){ info.noDue++; info.noDueWho.push(who); }
+      if (f.state === 'latelent') info.lateLent++;
+      if (f.state === 'outside') info.outside++;
+      if (f.state !== 'in') return;
+      info.used++; if (f.late) info.lateOwe++;
+      if (x.dir === 'owe'){ m[kk].out += f.left; info.loanOut += f.left; m[kk].notes.push('Bayar ' + who); }
+      else { m[kk].inc += f.left; info.loanIn += f.left; m[kk].notes.push(who + ' bayar'); }
     });
     if (fcLink.spend && kNow >= 0 && kNow < n){
       // Kalau cicilan Kalkulator dilewati forecast (diganti daftar Utang & cicilan), belanja kategori cicilan juga,
@@ -3604,7 +3628,7 @@ document.addEventListener('DOMContentLoaded', function(){
       if (info.used) t.push(info.used + ' catatan dihitung: masuk ' + money(info.loanIn) + ', keluar ' + money(info.loanOut) + ', sesuai bulan jatuh temponya.' +
         (info.lateOwe ? ' ' + info.lateOwe + ' utang saya yang sudah terlambat dihitung di ' + live + '.' : ''));
       else t.push('Belum ada catatan yang jatuh tempo dalam 12 bulan ini.');
-      if (info.noDue) t.push(info.noDue + ' catatan tanpa jatuh tempo tidak dihitung.');
+      if (info.noDue) t.push('<b>' + info.noDue + ' catatan tanpa jatuh tempo tidak dihitung</b> (' + esc(info.noDueWho.join(', ')) + '). Isi jatuh temponya di tab Utang-piutang supaya ikut dihitung.');
       if (info.outside) t.push(info.outside + ' catatan jatuh tempo di luar 12 bulan ini.');
       if (info.lateLent) t.push(info.lateLent + ' piutang sudah lewat jatuh tempo dan tidak diandalkan sebagai pemasukan.');
       if (info.used) t.push('Kalau salah satunya juga ditulis di Transaksi tidak rutin, Utang &amp; cicilan, atau Kalkulator, hapus salah satunya supaya tidak terhitung dua kali.');
