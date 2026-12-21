@@ -2336,23 +2336,25 @@ document.addEventListener('DOMContentLoaded', function(){
   // Angka utang berlaku untuk bulan saat diisi (asOf). Kalau halaman dibuka di bulan berikutnya,
   // cicilan bulan-bulan yang sudah lewat dianggap sudah dibayar, supaya tanggal lunas tidak terus mundur.
   function debtCatchUp(x){
-    var now = startNo(''), gone = now - ymNo(x.asOf), p, n;
+    var now = startNo(''), gone = now - ymNo(x.asOf), nf = 0, ne = 0, p;
     if (gone <= 0) return x;
-    p = debtPlan(x, true);
-    n = p.state === 'empty' ? 0 : Math.min(gone, p.months);
-    if (n){
-      if (x.method === 'flat') x.left -= n;
-      else x.principal = n >= p.months ? 0 : Math.round(p.bals[n - 1]);
-      x.moved = {n: n, from: x.asOf}; // hanya untuk catatan di layar, tidak ikut disimpan
+    // Isian kedua metode sama-sama dimajukan, supaya angka metode lain tidak basi kalau metodenya diganti.
+    if (!debtEmpty(x, 'flat')){ nf = Math.min(gone, x.left); x.left -= nf; }
+    if (!debtEmpty(x, 'eff')){
+      p = debtPlan({principal: x.principal, rate: x.rate, method: 'eff', pay: x.pay, extra: x.extra}, true);
+      ne = Math.min(gone, p.months);
+      x.principal = ne >= p.months ? 0 : Math.round(p.bals[ne - 1]);
     }
+    if (x.method === 'flat' ? nf : ne) x.moved = {n: x.method === 'flat' ? nf : ne, from: x.asOf}; // hanya untuk catatan di layar
     x.asOf = ymId(now);
     return x;
   }
   // Begitu ada utang di forecast, baris "Cicilan & utang" di kalkulator dianggap cicilan yang sama
   // dan tidak dipakai lagi di forecast maupun dana darurat. Kalkulator sendiri tetap menghitungnya.
-  function fcSkip(it){ return S.fc.debts.length > 0 && it.cat === FC_FIXED_CAT; }
-  // Selisih bulan antara asOf dan bulan pertama forecast (bisa mulai bulan depan).
-  function debtOff(x){ return Math.max(0, startNo(S.fc.start) - ymNo(x.asOf)); }
+  function fcSkip(it){ return it.cat === FC_FIXED_CAT && S.fc.debts.some(function(x){ return !debtEmpty(x); }); }
+  // Selisih bulan antara asOf dan bulan pertama forecast. Positif: forecast mulai sesudahnya, cicilan
+  // yang lewat dianggap sudah dibayar. Negatif: forecast mulai lebih dulu, bulan sebelum asOf tanpa cicilan.
+  function debtOff(x){ return startNo(S.fc.start) - ymNo(x.asOf); }
   function goalDefDue(start){ return ymId(startNo(start) + FC_MONTHS - 1); }
   function hasFc(f){ return !!(f.start || f.balance || f.infl || f.events.length || f.goals.length || f.debts.length); }
   function fcData(){
@@ -2510,7 +2512,7 @@ document.addEventListener('DOMContentLoaded', function(){
     S.items.forEach(function(it){ if (isOn(it) && !fcSkip(it) && catOf(it.cat).type === 'need') need += monthly(it); });
     // Cicilan tetap harus dibayar walau pemasukan berhenti, jadi ikut dihitung sebagai kebutuhan.
     // Tambahan cicilan tidak dihitung: saat darurat, itulah yang pertama dihentikan.
-    S.fc.debts.forEach(function(x){ debt += debtPlan(x, false).pays[debtOff(x)] || 0; });
+    S.fc.debts.forEach(function(x){ debt += debtPlan(x, false).pays[Math.max(0, debtOff(x))] || 0; });
     need += debt;
     if (!bal) miss.push('Saldo awal di Pengaturan forecast');
     if (!need) miss.push('pengeluaran kebutuhan (misalnya makan atau tagihan) di tab Kalkulator');
@@ -2527,10 +2529,11 @@ document.addEventListener('DOMContentLoaded', function(){
   // Hasil 'never' = cicilan tidak menutup bunga bulan pertama.
   // Flat: bunganya dari pinjaman awal dan sudah ada di cicilan, jadi cukup cicilan × sisa kali bayar.
   // Tambahan cicilan tidak berlaku: leasing umumnya hanya menerima pelunasan dipercepat.
+  function debtEmpty(x, method){ return (method || x.method) === 'flat' ? !x.pay || !x.left : !x.principal || !x.pay; }
   function debtPlan(x, useExtra){
     var pays = [], k;
     if (x.method === 'flat'){
-      if (!x.pay || !x.left) return {state: 'empty', pays: pays, months: 0, pay: x.pay};
+      if (debtEmpty(x)) return {state: 'empty', pays: pays, months: 0, pay: x.pay};
       for (k = 0; k < x.left; k++) pays.push(x.pay);
       return {state: 'ok', flat: true, pays: pays, months: x.left, total: x.pay * x.left, pay: x.pay};
     }
@@ -2574,7 +2577,7 @@ document.addEventListener('DOMContentLoaded', function(){
     var first = startNo(S.fc.start), start = ymText(ymId(first)), sum = $('debtSum'), h = '', per = 0, interest = 0, flatLeft = 0, last = 0, ok = 0, bad = 0, dup;
     S.fc.debts.forEach(function(x){
       var p = debtPlan(x, true), base = x.extra ? debtPlan(x, false) : null, el = $('debt-note-' + x.id), t, at = ymNo(x.asOf), from = ymText(x.asOf);
-      if (p.state !== 'empty'){ per += p.pays[debtOff(x)] || 0; }
+      if (p.state !== 'empty'){ per += p.pays[Math.max(0, debtOff(x))] || 0; }
       if (p.state === 'ok'){ ok++; if (p.flat) flatLeft += p.total; else interest += p.interest; last = Math.max(last, at + p.months); }
       if (p.state === 'never' || p.state === 'long') bad++;
       if (!el) return;
@@ -2595,7 +2598,7 @@ document.addEventListener('DOMContentLoaded', function(){
       el.innerHTML = t;
     });
     if (per){
-      h = '<p class="tot"><span>Total cicilan di ' + start + '</span><b>' + money(per) + '</b></p>' +
+      h = '<p class="tot"><span>Total cicilan di ' + ymText(ymId(Math.max(first, startNo('')))) + '</span><b>' + money(per) + '</b></p>' +
         (ok && !bad ? '<p class="sub">Semua utang lunas paling lambat ' + ymText(ymId(last - 1)) + '.' +
           (interest ? ' Total bunga utang berbunga efektif yang masih akan dibayar ' + money(interest) + '.' : '') +
           (flatLeft ? ' Sisa bayar utang berbunga flat ' + money(flatLeft) + '.' : '') + '</p>' : '');
