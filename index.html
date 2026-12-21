@@ -880,9 +880,9 @@ document.addEventListener('DOMContentLoaded', function(){
           <h2>Data dari tab lain</h2>
           <p class="sub">Catatan di tab Utang-piutang dan Catatan belanja hanya ada di perangkat ini, jadi tidak ikut di tautan berbagi.</p>
         </div>
-        <div class="alt-on"><label class="tgl"><input type="checkbox" id="linkLoans"><span class="tgl-tr" aria-hidden="true"></span></label><label for="linkLoans">Hitung utang-piutang yang jatuh tempo</label></div>
+        <div class="alt-on"><label class="tgl"><input type="checkbox" id="linkLoans" aria-describedby="linkLoansNote"><span class="tgl-tr" aria-hidden="true"></span></label><label for="linkLoans">Hitung utang-piutang yang jatuh tempo</label></div>
         <p class="sub link-note" id="linkLoansNote"></p>
-        <div class="alt-on"><label class="tgl"><input type="checkbox" id="linkSpend"><span class="tgl-tr" aria-hidden="true"></span></label><label for="linkSpend">Pakai belanja nyata bulan ini</label></div>
+        <div class="alt-on"><label class="tgl"><input type="checkbox" id="linkSpend" aria-describedby="linkSpendNote"><span class="tgl-tr" aria-hidden="true"></span></label><label for="linkSpend">Pakai belanja nyata bulan ini</label></div>
         <p class="sub link-note" id="linkSpendNote"></p>
       </section>
     </div>
@@ -911,7 +911,7 @@ document.addEventListener('DOMContentLoaded', function(){
       <section class="section" id="fcShare">
         <div>
           <h2>Bagikan forecast ini</h2>
-          <p class="sub">Penerima mendapat seluruh data, termasuk isi tab Kalkulator, dan langsung melihat halaman forecast. Catatan utang-piutang dan catatan belanja tidak ikut, jadi forecast penerima tidak memuatnya.</p>
+          <p class="sub">Penerima mendapat seluruh data, termasuk isi tab Kalkulator, dan langsung melihat halaman forecast. Catatan utang-piutang dan catatan belanja tidak ikut; forecast penerima hanya memuat catatan di perangkatnya sendiri.</p>
         </div>
         <div class="actions"><button class="btn" id="fcShareBtn" type="button">Bagikan via tautan</button></div>
       </section>
@@ -1174,8 +1174,8 @@ document.addEventListener('DOMContentLoaded', function(){
   var FUND_MAX_MONTHS = 120;           // dana darurat di atas ini cukup ditulis "lebih dari 10 tahun"
   var LOAN_MAX = 100, LOAN_PAY_MAX = 50; // catatan utang-piutang pribadi, dan pembayaran per catatan
   var SPEND_MAX = 3000, SPEND_KEEP_MONTHS = 24; // catatan belanja, dan berapa bulan disimpan
-  var SPEND_PACE_SLACK = 10;
-  var LINK_KEY = 'kalkulator-pengeluaran-forecast-tautan'; // pilihan perangkat: utang-piutang & belanja nyata ikut forecast            // belanja boleh mendahului jalannya bulan sampai 10 poin persen
+  var SPEND_PACE_SLACK = 10;            // belanja boleh mendahului jalannya bulan sampai 10 poin persen
+  var LINK_KEY = 'kalkulator-pengeluaran-forecast-tautan'; // pilihan perangkat: utang-piutang & belanja nyata ikut forecast
   function blank(){ return {income:0, days:DEF_DAYS, workdays:22, buffer:10, items:[{id:nid(), name:'', amount:0, freq:'hari', cat:'makan', on:true}]}; }
 
   var S;
@@ -2636,6 +2636,9 @@ document.addEventListener('DOMContentLoaded', function(){
         if (due) notes.push(it.name || '(tanpa nama)');
       });
       var out = base * (1 + (S.buffer || 0) / 100);
+      // Belanja nyata bulan ini dibandingkan dengan angka pengeluaran forecast bulan ini (sudah termasuk
+      // tagihan tahunan, kenaikan harga, dan dana tak terduga). Kalau lebih besar, angka nyata yang dipakai.
+      if (k === link.kNow && link.spendOn){ link.plan = out; link.over = Math.max(0, link.spent - out); if (link.over){ out += link.over; notes.push('Belanja nyata lewat rencana'); } }
       S.fc.events.forEach(function(ev){
         if (ev.month !== w.m || !ev.amount) return;
         if (ev.kind === 'in') inc += ev.amount; else out += ev.amount;
@@ -3569,7 +3572,7 @@ document.addEventListener('DOMContentLoaded', function(){
   // Hasil per bulan jendela forecast: {inc, out, notes} dan ringkasan untuk keterangan.
   function fcLinkCalc(){
     var first = startNo(S.fc.start), today = todayId(), now = ymNo(ymOf(today)), kNow = now - first, n = FC_MONTHS;
-    var m = [], info = {loanIn: 0, loanOut: 0, used: 0, noDue: 0, outside: 0, lateLent: 0, spent: 0, plan: 0, over: 0, kNow: kNow};
+    var m = [], info = {loanIn: 0, loanOut: 0, used: 0, lateOwe: 0, noDue: 0, outside: 0, lateLent: 0, spent: 0, plan: 0, over: 0, kNow: kNow, spendOn: false};
     for (var k = 0; k < n; k++) m.push({inc: 0, out: 0, notes: []});
     if (fcLink.loans) S.loans.forEach(function(x){
       var i = loanInfo(x), who = x.who || 'tanpa nama', kk;
@@ -3580,16 +3583,16 @@ document.addEventListener('DOMContentLoaded', function(){
         kk = kNow;                                         // utang saya yang terlambat: dibayar bulan ini
       } else kk = ymNo(ymOf(x.due)) - first;
       if (kk < 0 || kk >= n){ info.outside++; return; }
-      info.used++;
+      info.used++; if (x.due < today) info.lateOwe++;
       if (x.dir === 'owe'){ m[kk].out += i.left; info.loanOut += i.left; m[kk].notes.push('Bayar ' + who); }
       else { m[kk].inc += i.left; info.loanIn += i.left; m[kk].notes.push(who + ' bayar'); }
     });
     if (fcLink.spend && kNow >= 0 && kNow < n){
-      var plan = spPlan(), cur = ymOf(today);
-      CATS.forEach(function(c){ info.plan += plan[c.id] || 0; });
-      S.spend.forEach(function(x){ if (ymOf(x.date) === cur) info.spent += x.amount; });
-      info.over = Math.max(0, info.spent - info.plan);
-      if (info.over){ m[kNow].out += info.over; m[kNow].notes.push('Belanja nyata lewat rencana'); }
+      // Kalau cicilan Kalkulator dilewati forecast (diganti daftar Utang & cicilan), belanja kategori cicilan juga,
+      // supaya cicilan yang dicatat sebagai belanja tidak terhitung dua kali.
+      var cur = ymOf(today), skipCic = fcSkip({cat: FC_FIXED_CAT});
+      S.spend.forEach(function(x){ if (ymOf(x.date) === cur && !(skipCic && x.cat === FC_FIXED_CAT)) info.spent += x.amount; });
+      info.spendOn = true; info.skipCic = skipCic; // perbandingan dengan pengeluaran bulan ini dilakukan di forecast()
     }
     info.m = m;
     return info;
@@ -3598,22 +3601,25 @@ document.addEventListener('DOMContentLoaded', function(){
     $('linkLoans').checked = fcLink.loans; $('linkSpend').checked = fcLink.spend;
     var t = [], live = ymText(ymOf(todayId()));
     if (fcLink.loans && S.loans.length){
-      if (info.used) t.push(info.used + ' catatan dihitung: masuk ' + rp(info.loanIn) + ', keluar ' + rp(info.loanOut) + ', sesuai bulan jatuh temponya. Utang saya yang sudah terlambat dihitung di ' + live + '.');
+      if (info.used) t.push(info.used + ' catatan dihitung: masuk ' + money(info.loanIn) + ', keluar ' + money(info.loanOut) + ', sesuai bulan jatuh temponya.' +
+        (info.lateOwe ? ' ' + info.lateOwe + ' utang saya yang sudah terlambat dihitung di ' + live + '.' : ''));
       else t.push('Belum ada catatan yang jatuh tempo dalam 12 bulan ini.');
       if (info.noDue) t.push(info.noDue + ' catatan tanpa jatuh tempo tidak dihitung.');
       if (info.outside) t.push(info.outside + ' catatan jatuh tempo di luar 12 bulan ini.');
       if (info.lateLent) t.push(info.lateLent + ' piutang sudah lewat jatuh tempo dan tidak diandalkan sebagai pemasukan.');
-      if (info.used && S.fc.events.length) t.push('Kalau salah satunya juga ditulis di Transaksi tidak rutin, hapus salah satunya supaya tidak terhitung dua kali.');
+      if (info.used) t.push('Kalau salah satunya juga ditulis di Transaksi tidak rutin, Utang &amp; cicilan, atau Kalkulator, hapus salah satunya supaya tidak terhitung dua kali.');
     } else if (fcLink.loans) t.push('Belum ada catatan di tab Utang-piutang.');
-    $('linkLoansNote').textContent = t.join(' ');
+    $('linkLoansNote').innerHTML = t.join(' '); // hanya angka (money) dan teks tetap, tanpa isian pengguna
     var sp = '';
     if (fcLink.spend){
       if (info.kNow < 0 || info.kNow >= FC_MONTHS) sp = live + ' tidak ada di 12 bulan forecast ini, jadi belanja nyata tidak dipakai.';
       else if (!info.spent) sp = 'Belum ada belanja yang dicatat di ' + live + '.';
-      else if (info.over) sp = 'Belanja nyata ' + live + ' ' + rp(info.spent) + ', lewat rencana ' + rp(info.over) + '. Selisihnya ditambahkan ke pengeluaran ' + live + '.';
-      else sp = 'Belanja nyata ' + live + ' ' + rp(info.spent) + ', belum lewat rencana ' + rp(info.plan) + ', jadi forecast tetap memakai rencana.';
+      else if (info.over) sp = 'Belanja nyata ' + live + ' ' + money(info.spent) + ', lebih ' + money(info.over) + ' dari perkiraan belanja forecast ' + money(info.plan) + '. Selisihnya ditambahkan ke pengeluaran ' + live + '.';
+      else sp = 'Belanja nyata ' + live + ' ' + money(info.spent) + ', belum melewati perkiraan belanja forecast ' + money(info.plan) + ', jadi forecast tetap memakai perkiraan.';
+      if (info.spent || info.over) sp += ' Perkiraan ini sudah termasuk tagihan tahunan, kenaikan harga, dan dana tak terduga, jadi bisa berbeda dari angka di tab Catatan belanja.';
+      if (info.skipCic) sp += ' Belanja kategori Cicilan & utang tidak dihitung di sini karena cicilan sudah dari daftar Utang & cicilan.';
     }
-    $('linkSpendNote').textContent = sp;
+    $('linkSpendNote').innerHTML = sp;
   }
   ['loans', 'spend'].forEach(function(k){
     $(k === 'loans' ? 'linkLoans' : 'linkSpend').addEventListener('change', function(){
