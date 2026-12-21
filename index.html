@@ -1895,8 +1895,8 @@ document.addEventListener('DOMContentLoaded', function(){
     // Target tabungan di kunci terpisah, supaya "f" tetap terbaca oleh versi lama (yang mengabaikan "g").
     if (S.fc.goals.length) o.g = S.fc.goals.map(function(g){ return [g.name, g.amount, g.saved, g.due]; });
     // Utang juga di kunci sendiri ("u"; "d" sudah dipakai jumlah hari). Metode: 1 = flat, 0 = efektif.
-    // Elemen ke-7 = sisa kali bayar (flat).
-    if (S.fc.debts.length) o.u = S.fc.debts.map(function(x){ return [x.name, x.principal, x.rate, x.method === 'flat' ? 1 : 0, x.pay, x.extra, x.left]; });
+    // Elemen ke-7 = sisa kali bayar (flat), ke-8 = bulan saat angkanya diisi.
+    if (S.fc.debts.length) o.u = S.fc.debts.map(function(x){ return [x.name, x.principal, x.rate, x.method === 'flat' ? 1 : 0, x.pay, x.extra, x.left, x.asOf]; });
     return o;
   }
 
@@ -1914,7 +1914,7 @@ document.addEventListener('DOMContentLoaded', function(){
       }), goals: (Array.isArray(o.g) ? o.g : []).filter(Array.isArray).map(function(x){
         return {name: x[0], amount: x[1], saved: x[2], due: x[3]};
       }), debts: (Array.isArray(o.u) ? o.u : []).filter(Array.isArray).map(function(x){
-        return {name: x[0], principal: x[1], rate: x[2], method: x[3] === 1 ? 'flat' : 'eff', pay: x[4], extra: x[5], left: x[6]};
+        return {name: x[0], principal: x[1], rate: x[2], method: x[3] === 1 ? 'flat' : 'eff', pay: x[4], extra: x[5], left: x[6], asOf: x[7]};
       })},
       income: o.i, days: o.d, workdays: o.w, buffer: o.b,
       items: o.t.map(function(row){
@@ -2327,17 +2327,36 @@ document.addEventListener('DOMContentLoaded', function(){
       debts: (Array.isArray(o.debts) ? o.debts : []).filter(function(x){ return x && typeof x === 'object'; }).slice(0, DEBT_MAX).map(function(x){
         return {id: nid(), name: String(x.name == null ? '' : x.name).slice(0, 120), principal: cleanMoney(x.principal),
                 rate: parseRate(x.rate), method: x.method === 'flat' ? 'flat' : 'eff', pay: cleanMoney(x.pay), extra: cleanMoney(x.extra),
-                left: clampInt(x.left, 0, DEBT_CAP_MONTHS, 0)};
-      })
+                left: clampInt(x.left, 0, DEBT_CAP_MONTHS, 0), asOf: ymOk(x.asOf) ? x.asOf : ymId(startNo('')),
+                // Catatan "angka diperbarui" tetap ada saat data dibersihkan ulang (impor membersihkan dua kali).
+                moved: x.moved && typeof x.moved === 'object' && ymOk(x.moved.from) ? {n: clampInt(x.moved.n, 1, DEBT_CAP_MONTHS, 1), from: x.moved.from} : undefined};
+      }).map(debtCatchUp)
     };
   }
+  // Angka utang berlaku untuk bulan saat diisi (asOf). Kalau halaman dibuka di bulan berikutnya,
+  // cicilan bulan-bulan yang sudah lewat dianggap sudah dibayar, supaya tanggal lunas tidak terus mundur.
+  function debtCatchUp(x){
+    var now = startNo(''), gone = now - ymNo(x.asOf), p, n;
+    if (gone <= 0) return x;
+    p = debtPlan(x, true);
+    n = p.state === 'empty' ? 0 : Math.min(gone, p.months);
+    if (n){
+      if (x.method === 'flat') x.left -= n;
+      else x.principal = n >= p.months ? 0 : Math.round(p.bals[n - 1]);
+      x.moved = {n: n, from: x.asOf}; // hanya untuk catatan di layar, tidak ikut disimpan
+    }
+    x.asOf = ymId(now);
+    return x;
+  }
+  // Selisih bulan antara asOf dan bulan pertama forecast (bisa mulai bulan depan).
+  function debtOff(x){ return Math.max(0, startNo(S.fc.start) - ymNo(x.asOf)); }
   function goalDefDue(start){ return ymId(startNo(start) + FC_MONTHS - 1); }
   function hasFc(f){ return !!(f.start || f.balance || f.infl || f.events.length || f.goals.length || f.debts.length); }
   function fcData(){
     var f = S.fc, d = {start: f.start, balance: f.balance, infl: f.infl, events: f.events.map(function(x){
       return {name: x.name, amount: x.amount, kind: x.kind, month: x.month}; })};
     if (f.goals.length) d.goals = f.goals.map(function(g){ return {name: g.name, amount: g.amount, saved: g.saved, due: g.due}; });
-    if (f.debts.length) d.debts = f.debts.map(function(x){ return {name: x.name, principal: x.principal, rate: x.rate, method: x.method, pay: x.pay, extra: x.extra, left: x.left}; });
+    if (f.debts.length) d.debts = f.debts.map(function(x){ return {name: x.name, principal: x.principal, rate: x.rate, method: x.method, pay: x.pay, extra: x.extra, left: x.left, asOf: x.asOf}; });
     return d;
   }
 
@@ -2350,7 +2369,7 @@ document.addEventListener('DOMContentLoaded', function(){
     return out;
   }
   function forecast(){
-    var bal = S.fc.balance, plans = S.fc.debts.map(function(x){ return debtPlan(x, true); });
+    var bal = S.fc.balance, plans = S.fc.debts.map(function(x){ var p = debtPlan(x, true); p.off = debtOff(x); return p; });
     return fcWindow().map(function(w, k){
       var up = Math.pow(1 + S.fc.infl / 100, k / 12), base = 0, inc = S.income || 0, notes = [];
       S.items.forEach(function(it){
@@ -2368,9 +2387,10 @@ document.addEventListener('DOMContentLoaded', function(){
       });
       // Cicilan apa adanya: tidak ikut kenaikan harga dan dana tak terduga.
       plans.forEach(function(p, j){
-        if (!p.pays[k]) return;
-        out += p.pays[k];
-        if (p.state === 'ok' && p.months === k + 1) notes.push((S.fc.debts[j].name || 'Utang tanpa nama') + ' lunas');
+        var v = p.pays[k + p.off];
+        if (!v) return;
+        out += v;
+        if (p.state === 'ok' && p.months === k + p.off + 1) notes.push((S.fc.debts[j].name || 'Utang tanpa nama') + ' lunas');
       });
       bal += inc - out;
       return {label: w.label, short: BULAN[w.m - 1], inc: inc, out: out, net: inc - out, bal: bal, notes: notes};
@@ -2487,7 +2507,7 @@ document.addEventListener('DOMContentLoaded', function(){
     S.items.forEach(function(it){ if (isOn(it) && catOf(it.cat).type === 'need') need += monthly(it); });
     // Cicilan tetap harus dibayar walau pemasukan berhenti, jadi ikut dihitung sebagai kebutuhan.
     // Tambahan cicilan tidak dihitung: saat darurat, itulah yang pertama dihentikan.
-    S.fc.debts.forEach(function(x){ debt += debtPlan(x, false).pays[0] || 0; });
+    S.fc.debts.forEach(function(x){ debt += debtPlan(x, false).pays[debtOff(x)] || 0; });
     need += debt;
     if (!bal) miss.push('Saldo awal di Pengaturan forecast');
     if (!need) miss.push('pengeluaran kebutuhan (misalnya makan atau tagihan) di tab Kalkulator');
@@ -2511,16 +2531,16 @@ document.addEventListener('DOMContentLoaded', function(){
       for (k = 0; k < x.left; k++) pays.push(x.pay);
       return {state: 'ok', flat: true, pays: pays, months: x.left, total: x.pay * x.left, pay: x.pay};
     }
-    var r = x.rate / 1200, pay = x.pay + (useExtra ? x.extra : 0), bal = x.principal, fixed = bal * r, interest = 0, i, p;
+    var r = x.rate / 1200, pay = x.pay + (useExtra ? x.extra : 0), bal = x.principal, fixed = bal * r, interest = 0, bals = [], i, p;
     if (!bal || !pay) return {state: 'empty', pays: pays, interest: 0, months: 0, first: fixed, pay: pay};
     for (k = 0; k < DEBT_CAP_MONTHS && bal > 0.005; k++){
       i = bal * r;
       p = Math.min(pay, bal + i);
       // Tanpa ini, cicilan yang dibulatkan ke bawah satu rupiah pun menambah satu bulan palsu.
       if (bal + i - p < pay * DEBT_ROUND) p = bal + i;
-      bal += i - p; interest += i; pays.push(p);
+      bal += i - p; interest += i; pays.push(p); bals.push(bal);
     }
-    return {state: pay <= fixed + 0.005 ? 'never' : bal > 0.005 ? 'long' : 'ok', pays: pays, interest: interest, months: pays.length, first: fixed, pay: pay};
+    return {bals: bals, state: pay <= fixed + 0.005 ? 'never' : bal > 0.005 ? 'long' : 'ok', pays: pays, interest: interest, months: pays.length, first: fixed, pay: pay};
   }
   function debtEnd(first, months){ return ymText(ymId(first + months - 1)); }
   function renderDebtList(){
@@ -2550,28 +2570,30 @@ document.addEventListener('DOMContentLoaded', function(){
   function renderDebts(){
     var first = startNo(S.fc.start), start = ymText(ymId(first)), sum = $('debtSum'), h = '', per = 0, interest = 0, flatLeft = 0, last = 0, ok = 0, bad = 0, dup;
     S.fc.debts.forEach(function(x){
-      var p = debtPlan(x, true), base = x.extra ? debtPlan(x, false) : null, el = $('debt-note-' + x.id), t;
-      if (p.state !== 'empty'){ per += p.pays[0]; }
-      if (p.state === 'ok'){ ok++; if (p.flat) flatLeft += p.total; else interest += p.interest; last = Math.max(last, p.months); }
+      var p = debtPlan(x, true), base = x.extra ? debtPlan(x, false) : null, el = $('debt-note-' + x.id), t, at = ymNo(x.asOf), from = ymText(x.asOf);
+      if (p.state !== 'empty'){ per += p.pays[debtOff(x)] || 0; }
+      if (p.state === 'ok'){ ok++; if (p.flat) flatLeft += p.total; else interest += p.interest; last = Math.max(last, at + p.months); }
       if (p.state === 'never' || p.state === 'long') bad++;
       if (!el) return;
       el.className = 'goal-note' + (p.state === 'never' || p.state === 'long' ? ' warn' : '');
-      if (p.state === 'empty') t = x.method === 'flat' ? 'Isi cicilan per bulan dan sisa berapa kali bayar untuk melihat kapan lunas.' : 'Isi sisa pokok dan cicilan per bulan untuk melihat kapan lunas.';
-      else if (p.flat) t = 'Lunas <b>' + debtEnd(first, p.months) + '</b>, ' + p.months + ' kali bayar lagi mulai ' + start + '. Sisa yang harus dibayar ' + money(p.total) + ', bunganya sudah termasuk.';
+      if (p.state === 'empty' && x.pay && x.moved) t = '✓ Menurut hitungan sudah lunas. Hapus kalau memang sudah.';
+      else if (p.state === 'empty') t = x.method === 'flat' ? 'Isi cicilan per bulan dan sisa berapa kali bayar untuk melihat kapan lunas.' : 'Isi sisa pokok dan cicilan per bulan untuk melihat kapan lunas.';
+      else if (p.flat) t = 'Lunas <b>' + debtEnd(at, p.months) + '</b>, ' + p.months + ' kali bayar lagi mulai ' + from + '. Sisa yang harus dibayar ' + money(p.total) + ', bunganya sudah termasuk.';
       else if (p.state === 'never') t = '⚠ Cicilan ' + money(p.pay) + ' belum menutup bunga ' + money(p.first) + ' per bulan, jadi utang ini tidak akan pernah lunas. Naikkan cicilannya.';
       else if (p.state === 'long') t = '⚠ Dengan cicilan ini, utang belum lunas setelah ' + DEBT_CAP_MONTHS / 12 + ' tahun.';
       else {
-        t = 'Lunas <b>' + debtEnd(first, p.months) + '</b>, ' + p.months + ' kali bayar mulai ' + start + '. Total bunga ' + money(p.interest) + '.';
+        t = 'Lunas <b>' + debtEnd(at, p.months) + '</b>, ' + p.months + ' kali bayar mulai ' + from + '. Total bunga ' + money(p.interest) + '.';
         var fast = base && base.state === 'ok' ? base.months - p.months : 0, save = base && base.state === 'ok' ? Math.round(base.interest - p.interest) : 0;
         if (fast > 0 || save > 0)
           t += ' Berkat tambahan ' + money(x.extra) + ': ' + [fast > 0 ? fast + ' bulan lebih cepat' : '', save > 0 ? 'hemat bunga ' + money(save) : ''].filter(Boolean).join(' dan ') + '.';
         else if (base && base.state !== 'ok') t += ' Tanpa tambahan ' + money(x.extra) + ', utang ini ' + (base.state === 'never' ? 'tidak akan pernah lunas.' : 'belum lunas setelah ' + DEBT_CAP_MONTHS / 12 + ' tahun.');
       }
+      if (x.moved) t = 'Angka diperbarui: ' + x.moved.n + ' cicilan sejak ' + ymText(x.moved.from) + ' dianggap sudah dibayar. ' + t;
       el.innerHTML = t;
     });
     if (per){
       h = '<p class="tot"><span>Total cicilan di ' + start + '</span><b>' + money(per) + '</b></p>' +
-        (ok && !bad ? '<p class="sub">Semua utang lunas paling lambat ' + debtEnd(first, last) + '.' +
+        (ok && !bad ? '<p class="sub">Semua utang lunas paling lambat ' + ymText(ymId(last - 1)) + '.' +
           (interest ? ' Total bunga utang berbunga efektif yang masih akan dibayar ' + money(interest) + '.' : '') +
           (flatLeft ? ' Sisa bayar utang berbunga flat ' + money(flatLeft) + '.' : '') + '</p>' : '');
     }
@@ -2713,6 +2735,8 @@ document.addEventListener('DOMContentLoaded', function(){
     $('fcEvents').lastChild.querySelector('.ev-name').focus();
   });
 
+  // Angka yang baru diubah berlaku mulai bulan ini.
+  function debtFresh(x){ x.asOf = ymId(startNo('')); delete x.moved; }
   function findDebt(el){ var b = el.closest('.goal'); return b && S.fc.debts.filter(function(x){ return x.id === b.dataset.id; })[0]; }
   function focusDebt(i){ $('debtList').children[i].querySelector('.ev-name').focus(); }
   $('debtMax').textContent = DEBT_MAX;
@@ -2720,12 +2744,13 @@ document.addEventListener('DOMContentLoaded', function(){
     var x = findDebt(e.target), k = e.target.dataset.k; if (!x || !k) return;
     x[k] = k === 'name' ? e.target.value : k === 'rate' ? parseRate(e.target.value) :
       k === 'left' ? Math.min(DEBT_CAP_MONTHS, digits(e.target.value)) : readMoney(e.target, e);
+    if (k !== 'name') debtFresh(x);
     touched();
   });
   $('debtList').addEventListener('cschange', function(e){
     var x = findDebt(e.target); if (!x) return;
     // Isian berganti sesuai metode, jadi daftarnya digambar ulang lalu fokus dikembalikan ke dropdown.
-    x.method = e.detail === 'flat' ? 'flat' : 'eff'; renderDebtList(); touched();
+    x.method = e.detail === 'flat' ? 'flat' : 'eff'; debtFresh(x); renderDebtList(); touched();
     $('cs-dmeth-' + x.id).focus();
   });
   $('debtList').addEventListener('focusout', function(e){
@@ -2751,7 +2776,7 @@ document.addEventListener('DOMContentLoaded', function(){
   });
   $('debtAdd').addEventListener('click', function(){
     if (S.fc.debts.length >= DEBT_MAX) return;
-    S.fc.debts.push({id: nid(), name: '', principal: 0, rate: 0, method: 'eff', pay: 0, extra: 0, left: 0});
+    S.fc.debts.push({id: nid(), name: '', principal: 0, rate: 0, method: 'eff', pay: 0, extra: 0, left: 0, asOf: ymId(startNo(''))});
     renderDebtList(); touched(); focusDebt(S.fc.debts.length - 1);
   });
 
