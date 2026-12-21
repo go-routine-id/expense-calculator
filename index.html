@@ -765,7 +765,7 @@ document.addEventListener('DOMContentLoaded', function(){
           <h2>Utang &amp; cicilan</h2>
           <p class="sub">Misalnya KPR, kredit motor, kartu kredit, atau paylater, paling banyak <span id="debtMax"></span> utang. Cicilan dihitung mulai bulan pertama forecast dan masuk ke kolom Keluar.</p>
         </div>
-        <p class="sub">Bunga efektif dihitung dari sisa pokok, jadi makin kecil tiap bulan (umumnya KPR dan kartu kredit). Bunga flat dihitung dari sisa pokok yang diisi dan tetap sama tiap bulan (umumnya kredit kendaraan dan pinjaman tunai). Kalau bunganya ditulis per bulan, kalikan 12, misalnya 1,75% per bulan = 21% per tahun. Bunga KPR biasanya hanya tetap beberapa tahun pertama, jadi hitungan untuk utang panjang adalah perkiraan.</p>
+        <p class="sub">Bunga efektif dihitung dari sisa pokok, jadi makin kecil tiap bulan (umumnya KPR dan kartu kredit). Untuk bunga flat (umumnya kredit kendaraan dan pinjaman tunai), bunganya dihitung dari pinjaman awal dan sudah termasuk di cicilan, jadi cukup isi cicilan dan sisa berapa kali lagi seperti di kartu angsuran. Kalau bunganya ditulis per bulan, kalikan 12, misalnya 1,75% per bulan = 21% per tahun. Bunga KPR biasanya hanya tetap beberapa tahun pertama, jadi hitungan untuk utang panjang adalah perkiraan.</p>
         <div class="fc-list" id="debtList"></div>
         <div class="actions"><button class="btn" id="debtAdd" type="button">+ Tambah utang</button></div>
         <div class="io-status" id="debtStatus" role="status" aria-live="polite" hidden></div>
@@ -1895,7 +1895,8 @@ document.addEventListener('DOMContentLoaded', function(){
     // Target tabungan di kunci terpisah, supaya "f" tetap terbaca oleh versi lama (yang mengabaikan "g").
     if (S.fc.goals.length) o.g = S.fc.goals.map(function(g){ return [g.name, g.amount, g.saved, g.due]; });
     // Utang juga di kunci sendiri ("u"; "d" sudah dipakai jumlah hari). Metode: 1 = flat, 0 = efektif.
-    if (S.fc.debts.length) o.u = S.fc.debts.map(function(x){ return [x.name, x.principal, x.rate, x.method === 'flat' ? 1 : 0, x.pay, x.extra]; });
+    // Elemen ke-7 = sisa kali bayar (flat).
+    if (S.fc.debts.length) o.u = S.fc.debts.map(function(x){ return [x.name, x.principal, x.rate, x.method === 'flat' ? 1 : 0, x.pay, x.extra, x.left]; });
     return o;
   }
 
@@ -1913,7 +1914,7 @@ document.addEventListener('DOMContentLoaded', function(){
       }), goals: (Array.isArray(o.g) ? o.g : []).filter(Array.isArray).map(function(x){
         return {name: x[0], amount: x[1], saved: x[2], due: x[3]};
       }), debts: (Array.isArray(o.u) ? o.u : []).filter(Array.isArray).map(function(x){
-        return {name: x[0], principal: x[1], rate: x[2], method: x[3] === 1 ? 'flat' : 'eff', pay: x[4], extra: x[5]};
+        return {name: x[0], principal: x[1], rate: x[2], method: x[3] === 1 ? 'flat' : 'eff', pay: x[4], extra: x[5], left: x[6]};
       })},
       income: o.i, days: o.d, workdays: o.w, buffer: o.b,
       items: o.t.map(function(row){
@@ -2190,7 +2191,9 @@ document.addEventListener('DOMContentLoaded', function(){
       });
       if (next.fc.debts.length) h += '<div class="hd">Utang &amp; cicilan</div>';
       next.fc.debts.forEach(function(x){
-        h += '<div class="row"><span class="k">' + esc(x.name || '(tanpa nama)') + ' · bunga ' + x.rate.toLocaleString('id-ID') + '% ' + (x.method === 'flat' ? 'flat' : 'efektif') +
+        h += x.method === 'flat' ?
+          '<div class="row"><span class="k">' + esc(x.name || '(tanpa nama)') + ' · flat · cicilan ' + rp(x.pay) + '/bulan × ' + x.left + ' kali</span><b>' + rp(x.pay * x.left) + '</b></div>' :
+          '<div class="row"><span class="k">' + esc(x.name || '(tanpa nama)') + ' · bunga ' + x.rate.toLocaleString('id-ID') + '% efektif' +
              ' · cicilan ' + rp(x.pay + x.extra) + '/bulan</span><b>' + rp(x.principal) + '</b></div>';
       });
     }
@@ -2323,7 +2326,8 @@ document.addEventListener('DOMContentLoaded', function(){
       }),
       debts: (Array.isArray(o.debts) ? o.debts : []).filter(function(x){ return x && typeof x === 'object'; }).slice(0, DEBT_MAX).map(function(x){
         return {id: nid(), name: String(x.name == null ? '' : x.name).slice(0, 120), principal: cleanMoney(x.principal),
-                rate: parseRate(x.rate), method: x.method === 'flat' ? 'flat' : 'eff', pay: cleanMoney(x.pay), extra: cleanMoney(x.extra)};
+                rate: parseRate(x.rate), method: x.method === 'flat' ? 'flat' : 'eff', pay: cleanMoney(x.pay), extra: cleanMoney(x.extra),
+                left: clampInt(x.left, 0, DEBT_CAP_MONTHS, 0)};
       })
     };
   }
@@ -2333,7 +2337,7 @@ document.addEventListener('DOMContentLoaded', function(){
     var f = S.fc, d = {start: f.start, balance: f.balance, infl: f.infl, events: f.events.map(function(x){
       return {name: x.name, amount: x.amount, kind: x.kind, month: x.month}; })};
     if (f.goals.length) d.goals = f.goals.map(function(g){ return {name: g.name, amount: g.amount, saved: g.saved, due: g.due}; });
-    if (f.debts.length) d.debts = f.debts.map(function(x){ return {name: x.name, principal: x.principal, rate: x.rate, method: x.method, pay: x.pay, extra: x.extra}; });
+    if (f.debts.length) d.debts = f.debts.map(function(x){ return {name: x.name, principal: x.principal, rate: x.rate, method: x.method, pay: x.pay, extra: x.extra, left: x.left}; });
     return d;
   }
 
@@ -2495,18 +2499,24 @@ document.addEventListener('DOMContentLoaded', function(){
   }
 
   // ---------- Utang & cicilan ----------
-  // Simulasi per bulan mulai bulan pertama forecast. Efektif: bunga = sisa pokok × bunga/12.
-  // Flat: bunga tetap = pokok yang diisi × bunga/12. Bulan terakhir hanya membayar sisanya.
-  // useExtra: ikutkan tambahan cicilan. Hasil 'never' = cicilan tidak menutup bunga bulan pertama.
+  // Simulasi per bulan mulai bulan pertama forecast. Efektif: bunga = sisa pokok × bunga/12,
+  // bulan terakhir hanya membayar sisanya. useExtra: ikutkan tambahan cicilan.
+  // Hasil 'never' = cicilan tidak menutup bunga bulan pertama.
+  // Flat: bunganya dari pinjaman awal dan sudah ada di cicilan, jadi cukup cicilan × sisa kali bayar.
+  // Tambahan cicilan tidak berlaku: leasing umumnya hanya menerima pelunasan dipercepat.
   function debtPlan(x, useExtra){
-    var r = x.rate / 1200, pay = x.pay + (useExtra ? x.extra : 0), bal = x.principal;
-    var flat = x.method === 'flat', fixed = bal * r, pays = [], interest = 0, i, p, k;
+    var pays = [], k;
+    if (x.method === 'flat'){
+      if (!x.pay || !x.left) return {state: 'empty', pays: pays, months: 0, pay: x.pay};
+      for (k = 0; k < x.left; k++) pays.push(x.pay);
+      return {state: 'ok', flat: true, pays: pays, months: x.left, total: x.pay * x.left, pay: x.pay};
+    }
+    var r = x.rate / 1200, pay = x.pay + (useExtra ? x.extra : 0), bal = x.principal, fixed = bal * r, interest = 0, i, p;
     if (!bal || !pay) return {state: 'empty', pays: pays, interest: 0, months: 0, first: fixed, pay: pay};
     for (k = 0; k < DEBT_CAP_MONTHS && bal > 0.005; k++){
-      i = flat ? fixed : bal * r;
+      i = bal * r;
       p = Math.min(pay, bal + i);
-      // Tanpa ini, cicilan yang dibulatkan ke bawah satu rupiah pun menambah satu bulan palsu,
-      // dan di bunga flat bulan palsu itu kena bunga penuh.
+      // Tanpa ini, cicilan yang dibulatkan ke bawah satu rupiah pun menambah satu bulan palsu.
       if (bal + i - p < pay * DEBT_ROUND) p = bal + i;
       bal += i - p; interest += i; pays.push(p);
     }
@@ -2520,27 +2530,34 @@ document.addEventListener('DOMContentLoaded', function(){
         return '<div class="field"><label for="debt-' + k + '-' + x.id + '">' + label + '</label><div class="money"><span>Rp</span>' +
           '<input type="text" id="debt-' + k + '-' + x.id + '" data-k="' + k + '" inputmode="numeric" autocomplete="off" placeholder="0" value="' + (x[k] ? fmt.format(x[k]) : '') + '"></div></div>';
       };
+      var num = function(k, label, v, mode){
+        return '<div class="field"><label for="debt-' + k + '-' + x.id + '">' + label + '</label><input type="text" id="debt-' + k + '-' + x.id + '" data-k="' + k + '" class="num" inputmode="' + mode + '" autocomplete="off" placeholder="0" style="text-align:right" value="' + v + '"></div>';
+      };
+      var meth = '<div class="field"><label for="cs-dmeth-' + x.id + '">Cara hitung bunga</label>' + cselect('dmeth', x.id, methods, x.method, 'Cara hitung bunga') + '</div>';
+      var flat = x.method === 'flat';
       return '<div class="ev goal" role="group" aria-label="Utang ' + (i + 1) + '" data-id="' + x.id + '">' +
         '<input type="text" class="ev-name" data-k="name" maxlength="120" placeholder="Nama, mis. KPR" aria-label="Nama utang" value="' + esc(x.name) + '">' +
         '<button type="button" class="del" aria-label="Hapus ' + esc(x.name || 'utang ini') + '">×</button>' +
-        '<div class="goal-f">' + amt('principal', 'Sisa pokok') + amt('pay', 'Cicilan per bulan') +
-        '<div class="debt-rm"><div class="field"><label for="debt-rate-' + x.id + '">Bunga/tahun (%)</label><input type="text" id="debt-rate-' + x.id + '" data-k="rate" class="num" inputmode="decimal" autocomplete="off" placeholder="0" style="text-align:right" value="' + (x.rate ? x.rate.toLocaleString('id-ID') : '') + '"></div>' +
-        '<div class="field"><label for="cs-dmeth-' + x.id + '">Cara hitung bunga</label>' + cselect('dmeth', x.id, methods, x.method, 'Cara hitung bunga') + '</div></div>' +
-        amt('extra', 'Tambahan cicilan (opsional)') + '</div>' +
+        '<div class="goal-f">' + (flat ?
+          amt('pay', 'Cicilan per bulan') + '<div class="debt-rm">' + num('left', 'Sisa berapa kali', x.left || '', 'numeric') + meth + '</div>' :
+          amt('principal', 'Sisa pokok') + amt('pay', 'Cicilan per bulan') +
+          '<div class="debt-rm">' + num('rate', 'Bunga/tahun (%)', x.rate ? x.rate.toLocaleString('id-ID') : '', 'decimal') + meth + '</div>' +
+          amt('extra', 'Tambahan cicilan (opsional)')) + '</div>' +
         '<p class="goal-note" id="debt-note-' + x.id + '"></p></div>';
     }).join('');
     $('debtAdd').disabled = S.fc.debts.length >= DEBT_MAX;
   }
   function renderDebts(){
-    var first = startNo(S.fc.start), start = ymText(ymId(first)), sum = $('debtSum'), h = '', per = 0, interest = 0, last = 0, ok = 0, bad = 0, dup;
+    var first = startNo(S.fc.start), start = ymText(ymId(first)), sum = $('debtSum'), h = '', per = 0, interest = 0, flatLeft = 0, last = 0, ok = 0, bad = 0, dup;
     S.fc.debts.forEach(function(x){
       var p = debtPlan(x, true), base = x.extra ? debtPlan(x, false) : null, el = $('debt-note-' + x.id), t;
       if (p.state !== 'empty'){ per += p.pays[0]; }
-      if (p.state === 'ok'){ ok++; interest += p.interest; last = Math.max(last, p.months); }
+      if (p.state === 'ok'){ ok++; if (p.flat) flatLeft += p.total; else interest += p.interest; last = Math.max(last, p.months); }
       if (p.state === 'never' || p.state === 'long') bad++;
       if (!el) return;
       el.className = 'goal-note' + (p.state === 'never' || p.state === 'long' ? ' warn' : '');
-      if (p.state === 'empty') t = 'Isi sisa pokok dan cicilan per bulan untuk melihat kapan lunas.';
+      if (p.state === 'empty') t = x.method === 'flat' ? 'Isi cicilan per bulan dan sisa berapa kali bayar untuk melihat kapan lunas.' : 'Isi sisa pokok dan cicilan per bulan untuk melihat kapan lunas.';
+      else if (p.flat) t = 'Lunas <b>' + debtEnd(first, p.months) + '</b>, ' + p.months + ' kali bayar lagi mulai ' + start + '. Sisa yang harus dibayar ' + money(p.total) + ', bunganya sudah termasuk.';
       else if (p.state === 'never') t = '⚠ Cicilan ' + money(p.pay) + ' belum menutup bunga ' + money(p.first) + ' per bulan, jadi utang ini tidak akan pernah lunas. Naikkan cicilannya.';
       else if (p.state === 'long') t = '⚠ Dengan cicilan ini, utang belum lunas setelah ' + DEBT_CAP_MONTHS / 12 + ' tahun.';
       else {
@@ -2554,7 +2571,9 @@ document.addEventListener('DOMContentLoaded', function(){
     });
     if (per){
       h = '<p class="tot"><span>Total cicilan di ' + start + '</span><b>' + money(per) + '</b></p>' +
-        (ok && !bad ? '<p class="sub">Semua utang lunas paling lambat ' + debtEnd(first, last) + '. Total bunga yang masih akan dibayar ' + money(interest) + '.</p>' : '');
+        (ok && !bad ? '<p class="sub">Semua utang lunas paling lambat ' + debtEnd(first, last) + '.' +
+          (interest ? ' Total bunga utang berbunga efektif yang masih akan dibayar ' + money(interest) + '.' : '') +
+          (flatLeft ? ' Sisa bayar utang berbunga flat ' + money(flatLeft) + '.' : '') + '</p>' : '');
     }
     // Pengeluaran berkategori "Cicilan & utang" di kalkulator bisa jadi cicilan yang sama.
     dup = S.fc.debts.length ? S.items.filter(function(it){ return isOn(it) && it.cat === FC_FIXED_CAT && it.amount; }) : [];
@@ -2699,23 +2718,27 @@ document.addEventListener('DOMContentLoaded', function(){
   $('debtMax').textContent = DEBT_MAX;
   $('debtList').addEventListener('input', function(e){
     var x = findDebt(e.target), k = e.target.dataset.k; if (!x || !k) return;
-    x[k] = k === 'name' ? e.target.value : k === 'rate' ? parseRate(e.target.value) : readMoney(e.target, e);
+    x[k] = k === 'name' ? e.target.value : k === 'rate' ? parseRate(e.target.value) :
+      k === 'left' ? Math.min(DEBT_CAP_MONTHS, digits(e.target.value)) : readMoney(e.target, e);
     touched();
   });
   $('debtList').addEventListener('cschange', function(e){
     var x = findDebt(e.target); if (!x) return;
-    x.method = e.detail === 'flat' ? 'flat' : 'eff'; touched();
+    // Isian berganti sesuai metode, jadi daftarnya digambar ulang lalu fokus dikembalikan ke dropdown.
+    x.method = e.detail === 'flat' ? 'flat' : 'eff'; renderDebtList(); touched();
+    $('cs-dmeth-' + x.id).focus();
   });
   $('debtList').addEventListener('focusout', function(e){
     var x = findDebt(e.target), k = e.target.dataset.k; if (!x) return;
     if (k === 'rate') e.target.value = x.rate ? x.rate.toLocaleString('id-ID') : '';
+    else if (k === 'left') e.target.value = x.left || '';
     else if (e.target.closest('.money')) tidyMoney(e.target);
   });
   $('debtList').addEventListener('click', function(e){
     var x = e.target.closest('.del') && findDebt(e.target); if (!x) return;
     var i = S.fc.debts.indexOf(x), st = $('debtStatus');
     S.fc.debts.splice(i, 1); renderDebtList(); touched();
-    if (!x.name && !x.principal && !x.pay){ $('debtAdd').focus(); return; }
+    if (!x.name && !x.principal && !x.pay && !x.left){ $('debtAdd').focus(); return; }
     debtUndo = {x: x, i: i};
     st.innerHTML = '<span></span><button class="btn ghost" type="button">Urungkan</button>';
     st.firstChild.textContent = '"' + (x.name || 'Utang tanpa nama') + '" dihapus.';
@@ -2728,7 +2751,7 @@ document.addEventListener('DOMContentLoaded', function(){
   });
   $('debtAdd').addEventListener('click', function(){
     if (S.fc.debts.length >= DEBT_MAX) return;
-    S.fc.debts.push({id: nid(), name: '', principal: 0, rate: 0, method: 'eff', pay: 0, extra: 0});
+    S.fc.debts.push({id: nid(), name: '', principal: 0, rate: 0, method: 'eff', pay: 0, extra: 0, left: 0});
     renderDebtList(); touched(); focusDebt(S.fc.debts.length - 1);
   });
 
